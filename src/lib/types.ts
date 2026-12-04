@@ -9,6 +9,8 @@ export type AppUser = {
   locale: Locale;
   theme: "light" | "dark";
   defaultLanguage: Locale;
+  llmModel?: string;
+  hasLlmToken?: boolean;
 };
 
 export type Player = AppUser & { position?: number };

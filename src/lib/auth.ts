@@ -16,6 +16,8 @@ export type AppUser = {
   locale: string;
   theme: string;
   defaultLanguage: string;
+  llmModel: string;
+  hasLlmToken: boolean;
 };
 
 function sessionSecret() {
@@ -109,7 +111,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
   const cookieStore = await cookies();
   const userId = readSessionToken(cookieStore.get(sessionCookieName)?.value);
   if (!userId) return null;
-  return prisma.user.findFirst({
+  const user = await prisma.user.findFirst({
     where: { id: userId, isActive: true },
     select: {
       id: true,
@@ -120,6 +122,11 @@ export async function getCurrentUser(): Promise<AppUser | null> {
       locale: true,
       theme: true,
       defaultLanguage: true,
+      llmModel: true,
+      llmTokenEncrypted: true,
     },
   });
+  if (!user) return null;
+  const { llmTokenEncrypted, ...safeUser } = user;
+  return { ...safeUser, hasLlmToken: Boolean(llmTokenEncrypted) };
 }

@@ -29,6 +29,8 @@ function safeUser(user: {
   locale: string;
   theme: string;
   defaultLanguage: string;
+  llmModel: string;
+  llmTokenEncrypted: string | null;
 }) {
   return {
     id: user.id,
@@ -39,6 +41,8 @@ function safeUser(user: {
     locale: user.locale,
     theme: user.theme,
     defaultLanguage: user.defaultLanguage,
+    llmModel: user.llmModel,
+    hasLlmToken: Boolean(user.llmTokenEncrypted),
   };
 }
 

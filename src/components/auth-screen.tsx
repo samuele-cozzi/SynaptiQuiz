@@ -14,6 +14,8 @@ export type AuthUser = {
   locale: Locale;
   theme: "light" | "dark";
   defaultLanguage: Locale;
+  llmModel: string;
+  hasLlmToken: boolean;
 };
 
 type AuthMode = "login" | "register" | "guest";

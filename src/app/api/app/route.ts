@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { isPrismaUniqueConstraintError, prisma } from "@/lib/db";
 import { hasFairQuestionCount, playerIndexForTurn, pointsForAnswer, sharedRanks } from "@/lib/game-rules";
+import { encryptLlmToken } from "@/lib/llm-secret";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -336,10 +337,26 @@ export async function POST(request: Request) {
 
     if (action === "settings.update") {
       const settings = parseOrThrow(
-        z.object({ locale: z.enum(["en", "it"]), theme: z.enum(["light", "dark"]), defaultLanguage: z.enum(["en", "it"]) }),
+        z.object({
+          locale: z.enum(["en", "it"]),
+          theme: z.enum(["light", "dark"]),
+          defaultLanguage: z.enum(["en", "it"]),
+          llmModel: z.string().trim().max(160).optional(),
+          llmToken: z.string().min(1).max(8192).optional(),
+          clearLlmToken: z.boolean().optional(),
+        }).refine((value) => !(value.llmToken && value.clearLlmToken), "Choose whether to replace or remove the LLM token."),
         input,
       );
-      await prisma.user.update({ where: { id: user.id }, data: settings });
+      const { llmModel, llmToken, clearLlmToken, ...preferences } = settings;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          ...preferences,
+          ...(llmModel !== undefined ? { llmModel } : {}),
+          ...(llmToken ? { llmTokenEncrypted: encryptLlmToken(llmToken) } : {}),
+          ...(clearLlmToken ? { llmTokenEncrypted: null } : {}),
+        },
+      });
     } else if (action === "topic.create" || action === "topic.update") {
       requireRole(user, ["admin", "editor"]);
       const topicInput = parseOrThrow(

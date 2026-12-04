@@ -243,6 +243,18 @@ export function AppWorkspace(props: WorkspaceProps) {
     await submitMutation({ action: "settings.update", locale, theme: user.theme, defaultLanguage: language });
   }
 
+  async function saveLlmSettings(llmModel: string, llmToken?: string, clearLlmToken = false) {
+    return submitMutation({
+      action: "settings.update",
+      locale,
+      theme: user.theme,
+      defaultLanguage: user.defaultLanguage,
+      llmModel,
+      ...(llmToken ? { llmToken } : {}),
+      ...(clearLlmToken ? { clearLlmToken: true } : {}),
+    });
+  }
+
   let page: ReactNode;
   if (view === "game" && gameId) {
     const game = snapshot.games.find((entry) => entry.id === gameId);
@@ -330,7 +342,7 @@ export function AppWorkspace(props: WorkspaceProps) {
   } else if (view === "leaderboard") {
     page = <LeaderboardPage locale={locale} entries={snapshot.leaderboard} />;
   } else if (view === "options") {
-    page = <OptionsPage locale={locale} user={user} onTheme={changeTheme} onLanguage={changeLanguage} onDefaultLanguage={changeDefaultLanguage} />;
+    page = <OptionsPage locale={locale} user={user} onTheme={changeTheme} onLanguage={changeLanguage} onDefaultLanguage={changeDefaultLanguage} onSaveLlm={saveLlmSettings} />;
   } else {
     page = <SectionHeading eyebrow={t.workspace} title={t.dashboard} description={t.dashboardDescription} />;
   }
@@ -389,18 +401,44 @@ function OptionsPage({
   onTheme,
   onLanguage,
   onDefaultLanguage,
+  onSaveLlm,
 }: {
   locale: Locale;
   user: AppSnapshot["user"];
   onTheme: (theme: "light" | "dark") => void;
   onLanguage: (locale: Locale) => void;
   onDefaultLanguage: (locale: Locale) => void;
+  onSaveLlm: (model: string, token?: string, clearToken?: boolean) => Promise<unknown>;
 }) {
   const t = messages[locale];
+  const [llmModel, setLlmModel] = useState(user.llmModel ?? "");
+  const [llmToken, setLlmToken] = useState("");
+  const [savingLlm, setSavingLlm] = useState(false);
+
+  async function saveLlm(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingLlm(true);
+    const saved = await onSaveLlm(llmModel, llmToken || undefined);
+    if (saved) setLlmToken("");
+    setSavingLlm(false);
+  }
+
+  async function clearLlmToken() {
+    setSavingLlm(true);
+    await onSaveLlm(llmModel, undefined, true);
+    setLlmToken("");
+    setSavingLlm(false);
+  }
+
   return <><SectionHeading eyebrow={t.workspace} title={t.optionsTitle} description={t.optionsDescription} /><section className="panel"><div className="panel-heading"><h2>{t.optionsTitle}</h2><span className="muted-copy">{t.savedAutomatically}</span></div><div className="panel-body">
     <SettingsGroup title={t.appearance} description={t.appearanceDescription}><div className="segmented-control"><button type="button" className={user.theme === "light" ? "active" : ""} onClick={() => onTheme("light")}><Sun size={14} />{t.light}</button><button type="button" className={user.theme === "dark" ? "active" : ""} onClick={() => onTheme("dark")}><Moon size={14} />{t.dark}</button></div></SettingsGroup>
     <SettingsGroup title={t.interfaceLanguage} description={t.interfaceLanguageDescription}><div className="segmented-control"><button type="button" className={locale === "en" ? "active" : ""} onClick={() => onLanguage("en")}>EN · {t.english}</button><button type="button" className={locale === "it" ? "active" : ""} onClick={() => onLanguage("it")}>IT · {t.italian}</button></div></SettingsGroup>
     <SettingsGroup title={t.defaultGameLanguage} description={t.defaultGameLanguageDescription}><div className="segmented-control"><button type="button" className={user.defaultLanguage === "en" ? "active" : ""} onClick={() => onDefaultLanguage("en")}>{t.english}</button><button type="button" className={user.defaultLanguage === "it" ? "active" : ""} onClick={() => onDefaultLanguage("it")}>{t.italian}</button></div></SettingsGroup>
+    <SettingsGroup title={t.llmSettings} description={t.llmSettingsDescription}><form className="llm-settings-form" onSubmit={(event) => void saveLlm(event)}>
+      <label className="field"><span>{t.llmModel}</span><input value={llmModel} onChange={(event) => setLlmModel(event.target.value)} maxLength={160} placeholder="openai/gpt-4o" /></label>
+      <label className="field"><span>{t.llmToken}</span><input type="password" autoComplete="new-password" value={llmToken} onChange={(event) => setLlmToken(event.target.value)} maxLength={8192} placeholder={user.hasLlmToken ? t.llmTokenConfigured : t.llmTokenEmpty} /></label>
+      <div className="llm-settings-actions"><button className="primary-button" type="submit" disabled={savingLlm}>{savingLlm ? t.saving : t.save}</button>{user.hasLlmToken && <button className="quiet-button" type="button" onClick={() => void clearLlmToken()} disabled={savingLlm}>{t.removeLlmToken}</button>}</div>
+    </form></SettingsGroup>
   </div></section></>;
 }
 

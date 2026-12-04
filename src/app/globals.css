@@ -233,6 +233,8 @@ a { color: inherit; text-decoration: none; }
 .settings-group:last-child { border-bottom: 0; }
 .settings-copy strong { display: block; margin-bottom: 4px; font-size: 12px; }
 .settings-copy span { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.llm-settings-form { display: grid; gap: 12px; }
+.llm-settings-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .segmented-control { display: flex; gap: 5px; padding: 4px; border-radius: 6px; background: var(--surface-soft); }
 .segmented-control button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 34px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: 11px; font-weight: 700; }
 .segmented-control button.active { color: var(--ink); background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 8%); }

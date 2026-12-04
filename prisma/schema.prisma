@@ -18,6 +18,8 @@ model User {
   locale       String       @default("en")
   theme        String       @default("light")
   defaultLanguage String    @default("en")
+  llmModel     String       @default("")
+  llmTokenEncrypted String?
   createdAt    DateTime     @default(now())
   gamesCreated Game[]       @relation("GameCreator")
   gamePlayers  GamePlayer[]
