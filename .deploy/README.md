@@ -32,6 +32,8 @@ Edit `.env` before exposing the app. Set a unique, long `SESSION_SECRET` and a s
 
 The default Compose file also needs a `DATABASE_URL` in `.env`; its active service defaults `DATABASE_PROVIDER` to `sqlite`. The checked-in `.env` may already contain local credentials, so review and replace them before deployment.
 
+To use Ollama, set `OLLAMA_BASE_URL` in `.deploy/.env` to the Ollama API URL reachable from the webapp container. The default `127.0.0.1` address refers to the container itself; use an Ollama service name or a host address reachable from Docker instead.
+
 ## Operate the app
 
 Run these commands from `.deploy`. For the default Compose file, omit `-f docker-compose.sqlite.yml`; for SQLite, include it as shown:

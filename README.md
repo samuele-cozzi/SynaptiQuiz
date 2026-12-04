@@ -74,6 +74,8 @@ For SQLite on Railway, configure a persistent volume mounted at `/data`, use the
 | `GOOGLE_CLIENT_SECRET` | Optional Google OAuth secret | unset |
 | `GOOGLE_REDIRECT_URI` | Optional explicit OAuth callback URL | inferred from request origin |
 
+In Options, set the LLM model as `provider/model`, for example `openai/gpt-4o`, `anthropic/claude-sonnet-4-5`, `gemini/gemini-2.5-flash`, `mistral/mistral-large-latest`, or `ollama/llama3.2`. Ollama needs no token by default. In Docker, set `OLLAMA_BASE_URL` to a host or service address reachable from the app container; the default `127.0.0.1` points to the app container itself.
+
 Production requires an explicit `SESSION_SECRET`. The documented admin defaults are honored when `ADMIN_USER` or `ADMIN_PASSWORD` is unset, but the server warns on first bootstrap; override both before public use. Never commit `.env` or database files.
 
 ## Checks

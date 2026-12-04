@@ -50,6 +50,7 @@ model QuestionSet {
   id        String            @id @default(cuid())
   topicId   String
   difficulty Int
+  primaryLanguage String      @default("en")
   isActive  Boolean           @default(true)
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt

@@ -4,7 +4,9 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { isPrismaUniqueConstraintError, prisma } from "@/lib/db";
 import { hasFairQuestionCount, playerIndexForTurn, pointsForAnswer, sharedRanks } from "@/lib/game-rules";
-import { encryptLlmToken } from "@/lib/llm-secret";
+import { decryptLlmToken, encryptLlmToken } from "@/lib/llm-secret";
+import { LlmTranslationError, parseLlmModel, translateQuestion } from "@/lib/llm-translation";
+import { questionInputSchema } from "@/lib/question-input";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,31 +50,6 @@ class ApiError extends Error {
   }
 }
 
-const answerInputSchema = z.object({
-  text: z.string().trim().min(1).max(240),
-  correct: z.boolean(),
-  plausibility: z.number().int().min(0).max(100),
-});
-
-const variantInputSchema = z.object({
-  language: z.enum(["en", "it"]),
-  text: z.string().trim().min(5).max(500),
-  answers: z.array(answerInputSchema).length(4).refine(
-    (answers) => answers.filter((answer) => answer.correct).length === 1,
-    "Exactly one answer must be correct.",
-  ),
-});
-
-const questionInputSchema = z.object({
-  id: z.string().optional(),
-  topicId: z.string().min(1),
-  difficulty: z.number().int().min(1).max(5),
-  variants: z.array(variantInputSchema).length(2).refine(
-    (variants) => new Set(variants.map((variant) => variant.language)).size === 2,
-    "Add one English and one Italian version.",
-  ),
-});
-
 const gameInputSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(2).max(80),
@@ -80,6 +57,13 @@ const gameInputSchema = z.object({
   playerIds: z.array(z.string()).min(1),
   questionIds: z.array(z.string()).min(1),
 });
+
+const questionTranslationInputSchema = z.object({
+  sourceLanguage: z.enum(["en", "it"]),
+  targetLanguage: z.enum(["en", "it"]),
+  text: z.string().trim().min(5).max(500),
+  answers: z.array(z.string().trim().min(1).max(240)).length(4),
+}).refine((input) => input.sourceLanguage !== input.targetLanguage, "Choose a different target language.");
 
 function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown) {
   const parsed = schema.safeParse(input);
@@ -303,7 +287,7 @@ async function updateQuestion(input: z.infer<typeof questionInputSchema>) {
   if (!topic) throw new ApiError("Choose a valid topic.");
 
   await prisma.$transaction(async (tx) => {
-    await tx.questionSet.update({ where: { id: input.id }, data: { topicId: input.topicId, difficulty: input.difficulty } });
+    await tx.questionSet.update({ where: { id: input.id }, data: { topicId: input.topicId, difficulty: input.difficulty, primaryLanguage: input.primaryLanguage } });
     for (const variantInput of input.variants) {
       const variant = await tx.questionVariant.upsert({
         where: { questionId_language: { questionId: input.id!, language: variantInput.language } },
@@ -335,7 +319,32 @@ export async function POST(request: Request) {
     const action = input.action;
     let result: unknown = { ok: true };
 
-    if (action === "settings.update") {
+    if (action === "question.translate") {
+      requireRole(user, ["admin", "editor"]);
+      const translationInput = parseOrThrow(questionTranslationInputSchema, input);
+      const settings = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { llmModel: true, llmTokenEncrypted: true },
+      });
+      if (!settings?.llmModel.trim()) throw new ApiError("Set an LLM model in Options before translating.");
+      const { provider } = parseLlmModel(settings.llmModel);
+      let token: string | null = null;
+      if (settings.llmTokenEncrypted) {
+        try {
+          token = decryptLlmToken(settings.llmTokenEncrypted);
+        } catch {
+          throw new ApiError("The saved LLM token could not be decrypted. Save it again in Options.");
+        }
+      }
+      if (!token && provider !== "ollama") throw new ApiError("Add an LLM token in Options before translating.");
+      result = {
+        translation: await translateQuestion({
+          modelId: settings.llmModel,
+          token,
+          ...translationInput,
+        }),
+      };
+    } else if (action === "settings.update") {
       const settings = parseOrThrow(
         z.object({
           locale: z.enum(["en", "it"]),
@@ -379,6 +388,7 @@ export async function POST(request: Request) {
           data: {
             topicId: questionInput.topicId,
             difficulty: questionInput.difficulty,
+            primaryLanguage: questionInput.primaryLanguage,
             variants: {
               create: questionInput.variants.map((variant) => ({
                 language: variant.language,
@@ -590,6 +600,7 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof LlmTranslationError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (isPrismaUniqueConstraintError(error)) {
       return NextResponse.json({ error: "That record already exists." }, { status: 409 });
     }

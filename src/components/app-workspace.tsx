@@ -8,6 +8,7 @@ import {
   Copy,
   Eye,
   Gamepad2,
+  Languages,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import type { Locale } from "@/lib/messages";
 import { messages } from "@/lib/messages";
+import { includedQuestionLanguages } from "@/lib/question-input";
 import type { AppSnapshot, GameRecord, LeaderboardEntry } from "@/lib/types";
 
 type WorkspaceProps = {
@@ -35,6 +37,7 @@ type WorkspaceProps = {
   gameId: string | null;
   setGameId: (id: string | null) => void;
   onMutation: (payload: Record<string, unknown>) => Promise<{ result: { id?: string }; data: AppSnapshot }>;
+  onTranslate: (payload: Record<string, unknown>) => Promise<{ text: string; answers: string[] }>;
   onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onLocaleChange: (locale: Locale) => void;
@@ -158,7 +161,7 @@ function GameListRow({
 export function AppWorkspace(props: WorkspaceProps) {
   const {
     locale, snapshot, view, setView, gameId, setGameId, onMutation, onAnswer,
-    onLogout, onLocaleChange, onThemeChange, online, pendingCount,
+    onLogout, onLocaleChange, onThemeChange, onTranslate, online, pendingCount,
   } = props;
   const t = messages[locale];
   const { user } = snapshot;
@@ -375,7 +378,7 @@ export function AppWorkspace(props: WorkspaceProps) {
       </div>
       {dialog?.kind === "game" && <GameEditorDialog locale={locale} snapshot={snapshot} game={dialog.game} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
       {dialog?.kind === "duplicate" && <DuplicateDialog locale={locale} snapshot={snapshot} game={dialog.game} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
-      {dialog?.kind === "question" && <QuestionEditorDialog locale={locale} question={dialog.question} topics={snapshot.topics} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
+      {dialog?.kind === "question" && <QuestionEditorDialog locale={locale} question={dialog.question} topics={snapshot.topics} onClose={() => setDialog(null)} onSubmit={submitMutation} onTranslate={onTranslate} user={user} />}
       {dialog?.kind === "topic" && <TopicEditorDialog locale={locale} topic={dialog.topic} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
       {dialog?.kind === "player" && <PlayerEditorDialog locale={locale} player={dialog.player} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
     </div>
@@ -639,18 +642,25 @@ function QuestionEditorDialog({
   topics,
   onClose,
   onSubmit,
+  onTranslate,
+  user,
 }: {
   locale: Locale;
   question: AppSnapshot["questions"][number] | null;
   topics: AppSnapshot["topics"];
   onClose: () => void;
   onSubmit: DialogSubmit;
+  onTranslate: (payload: Record<string, unknown>) => Promise<{ text: string; answers: string[] }>;
+  user: AppSnapshot["user"];
 }) {
   const t = messages[locale];
   const [topicId, setTopicId] = useState(question?.topicId ?? topics[0]?.id ?? "");
   const [difficulty, setDifficulty] = useState(question?.difficulty ?? 1);
-  const [activeLanguage, setActiveLanguage] = useState<Locale>(locale);
+  const initialPrimaryLanguage = question?.primaryLanguage ?? question?.variants[0]?.language ?? locale;
+  const [primaryLanguage, setPrimaryLanguage] = useState<Locale>(initialPrimaryLanguage);
+  const [activeLanguage, setActiveLanguage] = useState<Locale>(initialPrimaryLanguage);
   const [error, setError] = useState("");
+  const [translating, setTranslating] = useState(false);
   const [variants, setVariants] = useState<Record<Locale, DraftVariant>>(() => {
     const make = (language: Locale) => {
       const variant = question?.variants.find((item) => item.language === language);
@@ -666,18 +676,60 @@ function QuestionEditorDialog({
     };
     return { en: make("en"), it: make("it") };
   });
+  const [startedLanguages, setStartedLanguages] = useState<Set<Locale>>(
+    () => new Set(question?.variants.map((variant) => variant.language) ?? []),
+  );
   const currentVariant = variants[activeLanguage];
 
   function updateVariant(update: (current: DraftVariant) => DraftVariant) {
     setVariants((current) => ({ ...current, [activeLanguage]: update(current[activeLanguage]) }));
+    setStartedLanguages((current) => new Set(current).add(activeLanguage));
+  }
+
+  async function translateToSecondaryLanguage() {
+    const source = variants[primaryLanguage];
+    if (source.text.trim().length < 5 || source.answers.some((answer) => !answer.text.trim())) {
+      setError(t.oneCorrect);
+      return;
+    }
+
+    const targetLanguage = primaryLanguage === "en" ? "it" : "en";
+    setError("");
+    setTranslating(true);
+    try {
+      const translated = await onTranslate({
+        sourceLanguage: primaryLanguage,
+        targetLanguage,
+        text: source.text,
+        answers: source.answers.map((answer) => answer.text),
+      });
+      setVariants((current) => ({
+        ...current,
+        [targetLanguage]: {
+          text: translated.text,
+          answers: current[targetLanguage].answers.map((answer, index) => ({
+            ...answer,
+            text: translated.answers[index],
+          })),
+        },
+      }));
+      setStartedLanguages((current) => new Set(current).add(targetLanguage));
+      setActiveLanguage(targetLanguage);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t.translationFailed);
+    } finally {
+      setTranslating(false);
+    }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const complete = (["en", "it"] as const).every((language) =>
-      variants[language].text.trim() && variants[language].answers.every((answer) => answer.text.trim()) && variants[language].answers.filter((answer) => answer.correct).length === 1,
-    );
-    if (!topicId || !complete) {
+    const languagesToSave = includedQuestionLanguages(primaryLanguage, startedLanguages);
+    const isComplete = (language: Locale) =>
+      variants[language].text.trim().length >= 5 &&
+      variants[language].answers.every((answer) => answer.text.trim()) &&
+      variants[language].answers.filter((answer) => answer.correct).length === 1;
+    if (!topicId || !languagesToSave.every(isComplete)) {
       setError(t.oneCorrect);
       return;
     }
@@ -686,7 +738,8 @@ function QuestionEditorDialog({
       id: question?.id,
       topicId,
       difficulty,
-      variants: (["en", "it"] as const).map((language) => ({ language, text: variants[language].text, answers: variants[language].answers })),
+      primaryLanguage,
+      variants: languagesToSave.map((language) => ({ language, text: variants[language].text, answers: variants[language].answers })),
     });
     if (result) onClose();
   }
@@ -694,10 +747,12 @@ function QuestionEditorDialog({
   return <DialogFrame title={question ? t.editQuestion : t.newQuestion} description={t.oneCorrect} onClose={onClose}><form onSubmit={submit}><div className="modal-content">
     {!topics.length ? <EmptyState title={t.noTopics} description={t.noTopicsForQuestions} /> : <>
       <div className="form-grid"><label className="field">{t.topicsTitle}<select required value={topicId} onChange={(event) => setTopicId(event.target.value)}>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.text}</option>)}</select></label><label className="field">{t.difficulty}<select value={difficulty} onChange={(event) => setDifficulty(Number(event.target.value))}>{[1, 2, 3, 4, 5].map((level) => <option key={level} value={level}>{level} / 5</option>)}</select></label></div>
-      <div className="language-tabs" role="tablist"><button type="button" className={activeLanguage === "en" ? "active" : ""} onClick={() => setActiveLanguage("en")}>{t.english}</button><button type="button" className={activeLanguage === "it" ? "active" : ""} onClick={() => setActiveLanguage("it")}>{t.italian}</button></div>
-      <label className="field">{t.questionText}<textarea required minLength={5} maxLength={500} value={currentVariant.text} onChange={(event) => updateVariant((current) => ({ ...current, text: event.target.value }))} /></label>
+      <label className="field">{t.primaryLanguage}<select value={primaryLanguage} onChange={(event) => { const language = event.target.value as Locale; setPrimaryLanguage(language); setActiveLanguage(language); }}>{(["en", "it"] as const).map((language) => <option key={language} value={language}>{language === "en" ? t.english : t.italian}</option>)}</select></label>
+      <div className="translation-controls"><div className="language-tabs" role="tablist"><button type="button" className={activeLanguage === "en" ? "active" : ""} onClick={() => setActiveLanguage("en")}>{t.english}{primaryLanguage === "en" ? ` · ${t.primary}` : startedLanguages.has("en") ? ` · ${t.translation}` : ` · ${t.optional}`}</button><button type="button" className={activeLanguage === "it" ? "active" : ""} onClick={() => setActiveLanguage("it")}>{t.italian}{primaryLanguage === "it" ? ` · ${t.primary}` : startedLanguages.has("it") ? ` · ${t.translation}` : ` · ${t.optional}`}</button></div><button className="secondary-button translate-button" type="button" onClick={() => void translateToSecondaryLanguage()} disabled={translating || !user.llmModel || (!user.hasLlmToken && !user.llmModel.toLowerCase().startsWith("ollama/"))} title={!user.llmModel ? t.configureLlmFirst : undefined}><Languages size={14} />{translating ? t.translating : `${t.translateTo} ${primaryLanguage === "en" ? t.italian : t.english}`}</button></div>
+      <p className="muted-copy">{t.questionLanguageHint}</p>
+      <label className="field">{t.questionText}<textarea required={activeLanguage === primaryLanguage || startedLanguages.has(activeLanguage)} minLength={5} maxLength={500} value={currentVariant.text} onChange={(event) => updateVariant((current) => ({ ...current, text: event.target.value }))} /></label>
       <p className="section-label" style={{ marginTop: 18 }}>{t.answerText} · {t.plausibility}</p>
-      {currentVariant.answers.map((answer, index) => <div className="answer-editor" key={index}><input aria-label={t.correctAnswer} type="radio" name={`correct-${activeLanguage}`} checked={answer.correct} onChange={() => updateVariant((current) => ({ ...current, answers: current.answers.map((option, optionIndex) => ({ ...option, correct: optionIndex === index })) }))} /><input type="text" required maxLength={240} value={answer.text} placeholder={`${t.answerText} ${index + 1}`} onChange={(event) => updateVariant((current) => ({ ...current, answers: current.answers.map((option, optionIndex) => optionIndex === index ? { ...option, text: event.target.value } : option) }))} /><input aria-label={t.plausibility} type="number" min="0" max="100" value={answer.plausibility} onChange={(event) => updateVariant((current) => ({ ...current, answers: current.answers.map((option, optionIndex) => optionIndex === index ? { ...option, plausibility: Number(event.target.value) } : option) }))} /></div>)}
+      {currentVariant.answers.map((answer, index) => <div className="answer-editor" key={index}><input aria-label={t.correctAnswer} type="radio" name={`correct-${activeLanguage}`} checked={answer.correct} onChange={() => updateVariant((current) => ({ ...current, answers: current.answers.map((option, optionIndex) => ({ ...option, correct: optionIndex === index })) }))} /><input type="text" required={activeLanguage === primaryLanguage || startedLanguages.has(activeLanguage)} maxLength={240} value={answer.text} placeholder={`${t.answerText} ${index + 1}`} onChange={(event) => updateVariant((current) => ({ ...current, answers: current.answers.map((option, optionIndex) => optionIndex === index ? { ...option, text: event.target.value } : option) }))} /><input aria-label={t.plausibility} type="number" min="0" max="100" value={answer.plausibility} onChange={(event) => updateVariant((current) => ({ ...current, answers: current.answers.map((option, optionIndex) => optionIndex === index ? { ...option, plausibility: Number(event.target.value) } : option) }))} /></div>)}
     </>}
     {error && <p className="error-message">{error}</p>}
   </div><footer className="modal-footer"><button className="secondary-button" type="button" onClick={onClose}>{t.cancel}</button><button className="primary-button" type="submit" disabled={!topics.length}>{t.saveQuestion}</button></footer></form></DialogFrame>;

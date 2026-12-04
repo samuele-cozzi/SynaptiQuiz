@@ -40,6 +40,7 @@ export type QuestionRecord = {
   id: string;
   topicId: string;
   difficulty: number;
+  primaryLanguage: Locale;
   topic: Topic;
   variants: QuestionVariant[];
 };

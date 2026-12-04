@@ -199,6 +199,22 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
     return { result, data };
   }
 
+  async function translateQuestion(payload: Record<string, unknown>) {
+    if (!navigator.onLine) throw new Error(t.offline);
+    const response = await fetch("/api/app", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "question.translate", ...payload }),
+    });
+    const result = (await response.json()) as {
+      error?: string;
+      translation?: { text: string; answers: string[] };
+    };
+    if (!response.ok) throw new Error(result.error ?? t.networkError);
+    if (!result.translation) throw new Error(t.translationFailed);
+    return result.translation;
+  }
+
   async function answerQuestion(game: GameRecord, questionId: string, playerId: string, optionId: string) {
     const event: PendingAnswer = {
       clientEventId: crypto.randomUUID(),
@@ -268,6 +284,7 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
         gameId={gameId}
         setGameId={setGameId}
         onMutation={mutate}
+        onTranslate={translateQuestion}
         onAnswer={answerQuestion}
         onLogout={logout}
         onLocaleChange={(nextLocale) => router.push(`/${nextLocale}`)}
