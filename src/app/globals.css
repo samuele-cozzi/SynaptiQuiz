@@ -195,6 +195,18 @@ a { color: inherit; text-decoration: none; }
 .answer-editor { display: grid; grid-template-columns: 18px minmax(0, 1fr) 78px; align-items: center; gap: 8px; margin-top: 7px; }
 .answer-editor input[type="text"], .answer-editor input[type="number"] { min-height: 36px; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--surface); }
 .answer-editor input[type="radio"] { accent-color: var(--green); }
+.difficulty-picker { margin: 18px 0; padding: 0; border: 0; }
+.difficulty-picker legend { margin-bottom: 8px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.difficulty-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.difficulty-option { min-width: 42px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 12px; }
+.difficulty-option input { accent-color: var(--green); }
+.generated-question-results { display: grid; gap: 10px; margin-top: 20px; }
+.generated-question-list { max-height: 300px; display: grid; gap: 8px; overflow-y: auto; }
+.generated-question-card { padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-soft); }
+.generated-question-heading { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
+.generated-question-card p { margin: 8px 0; color: var(--ink); font-size: 13px; font-weight: 700; }
+.generated-question-card ol { display: grid; gap: 4px; margin: 0; padding-left: 24px; color: var(--muted); font-size: 11px; }
+.generated-question-card li.correct { color: var(--green-deep); font-weight: 750; }
 .language-tabs { display: flex; gap: 6px; margin: 14px 0; }
 .language-tabs button { padding: 7px 11px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); background: var(--surface); font-size: 11px; font-weight: 750; }
 .language-tabs button.active { color: var(--green); border-color: var(--green); background: var(--green-soft); }

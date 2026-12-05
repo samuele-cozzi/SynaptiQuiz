@@ -6,6 +6,7 @@ import { useTheme } from "next-themes";
 import { AuthScreen, type AuthUser } from "@/components/auth-screen";
 import { AppWorkspace } from "@/components/app-workspace";
 import { messages, type Locale } from "@/lib/messages";
+import type { GeneratedQuestionDraft } from "@/lib/question-generation";
 import {
   getQueuedAnswers,
   clearCachedSnapshot,
@@ -215,6 +216,19 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
     return result.translation;
   }
 
+  async function generateQuestions(payload: Record<string, unknown>): Promise<GeneratedQuestionDraft[]> {
+    if (!navigator.onLine) throw new Error(t.offline);
+    const response = await fetch("/api/app", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "question.generate", ...payload }),
+    });
+    const result = (await response.json()) as { error?: string; questions?: GeneratedQuestionDraft[] };
+    if (!response.ok) throw new Error(result.error ?? t.networkError);
+    if (!result.questions) throw new Error(t.networkError);
+    return result.questions;
+  }
+
   async function answerQuestion(game: GameRecord, questionId: string, playerId: string, optionId: string): Promise<boolean | null> {
     const event: PendingAnswer = {
       clientEventId: crypto.randomUUID(),
@@ -285,6 +299,7 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
         gameId={gameId}
         setGameId={setGameId}
         onMutation={mutate}
+        onGenerateQuestions={generateQuestions}
         onTranslate={translateQuestion}
         onAnswer={answerQuestion}
         onLogout={logout}

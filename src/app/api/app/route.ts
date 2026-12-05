@@ -6,6 +6,7 @@ import { isPrismaUniqueConstraintError, prisma } from "@/lib/db";
 import { hasFairQuestionCount, playerIndexForTurn, pointsForAnswer, sharedRanks } from "@/lib/game-rules";
 import { decryptLlmToken, encryptLlmToken } from "@/lib/llm-secret";
 import { LlmTranslationError, parseLlmModel, translateQuestion } from "@/lib/llm-translation";
+import { generateQuestions, questionGenerationInputSchema } from "@/lib/question-generation";
 import { questionInputSchema } from "@/lib/question-input";
 
 export const runtime = "nodejs";
@@ -319,7 +320,70 @@ export async function POST(request: Request) {
     const action = input.action;
     let result: unknown = { ok: true };
 
-    if (action === "question.translate") {
+    if (action === "question.generate") {
+      requireRole(user, ["admin", "editor"]);
+      const generationInput = parseOrThrow(questionGenerationInputSchema, input);
+      const topic = await prisma.topic.findUnique({ where: { id: generationInput.topicId } });
+      if (!topic) throw new ApiError("Choose a valid topic.");
+      const settings = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { llmModel: true, llmTokenEncrypted: true },
+      });
+      if (!settings?.llmModel.trim()) throw new ApiError("Set an LLM model in Options before generating questions.");
+      const { provider } = parseLlmModel(settings.llmModel);
+      let token: string | null = null;
+      if (settings.llmTokenEncrypted) {
+        try {
+          token = decryptLlmToken(settings.llmTokenEncrypted);
+        } catch {
+          throw new ApiError("The saved LLM token could not be decrypted. Save it again in Options.");
+        }
+      }
+      if (!token && provider !== "ollama") throw new ApiError("Add an LLM token in Options before generating questions.");
+      result = {
+        questions: await generateQuestions({
+          primaryLanguage: generationInput.primaryLanguage,
+          difficulties: generationInput.difficulties,
+          countPerDifficulty: generationInput.countPerDifficulty,
+          targetAudience: generationInput.targetAudience,
+          topic: topic.text,
+          modelId: settings.llmModel,
+          token,
+        }),
+      };
+    } else if (action === "question.batchCreate") {
+      requireRole(user, ["admin", "editor"]);
+      const batch = parseOrThrow(
+        z.object({
+          topicId: z.string().min(1),
+          questions: z.array(questionInputSchema).min(1).max(50),
+        }),
+        input,
+      );
+      if (batch.questions.some((question) => question.topicId !== batch.topicId)) {
+        throw new ApiError("Generated questions must use the selected topic.");
+      }
+      if (!(await prisma.topic.findUnique({ where: { id: batch.topicId } }))) throw new ApiError("Choose a valid topic.");
+      const created = await prisma.$transaction(batch.questions.map((question) =>
+        prisma.questionSet.create({
+          data: {
+            topicId: batch.topicId,
+            difficulty: question.difficulty,
+            primaryLanguage: question.primaryLanguage,
+            variants: {
+              create: question.variants.map((variant) => ({
+                language: variant.language,
+                text: variant.text,
+                answers: {
+                  create: variant.answers.map((answer, position) => ({ ...answer, position })),
+                },
+              })),
+            },
+          },
+        }),
+      ));
+      result = { count: created.length };
+    } else if (action === "question.translate") {
       requireRole(user, ["admin", "editor"]);
       const translationInput = parseOrThrow(questionTranslationInputSchema, input);
       const settings = await prisma.user.findUnique({

@@ -17,6 +17,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Sun,
   Tags,
   Trash2,
@@ -28,6 +29,7 @@ import type { Locale } from "@/lib/messages";
 import { messages } from "@/lib/messages";
 import { shuffleAnswers } from "@/lib/game-rules";
 import { includedQuestionLanguages } from "@/lib/question-input";
+import type { GeneratedQuestionDraft } from "@/lib/question-generation";
 import type { AppSnapshot, GameRecord, LeaderboardEntry } from "@/lib/types";
 
 type WorkspaceProps = {
@@ -38,6 +40,7 @@ type WorkspaceProps = {
   gameId: string | null;
   setGameId: (id: string | null) => void;
   onMutation: (payload: Record<string, unknown>) => Promise<{ result: { id?: string }; data: AppSnapshot }>;
+  onGenerateQuestions: (payload: Record<string, unknown>) => Promise<GeneratedQuestionDraft[]>;
   onTranslate: (payload: Record<string, unknown>) => Promise<{ text: string; answers: string[] }>;
   onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<boolean | null>;
   onLogout: () => Promise<void>;
@@ -53,6 +56,7 @@ type Dialog =
   | { kind: "question"; question: AppSnapshot["questions"][number] | null }
   | { kind: "topic"; topic: AppSnapshot["topics"][number] | null }
   | { kind: "player"; player: AppSnapshot["users"][number] }
+  | { kind: "generate-questions" }
   | null;
 
 const navIcons: Record<string, LucideIcon> = {
@@ -161,7 +165,7 @@ function GameListRow({
 
 export function AppWorkspace(props: WorkspaceProps) {
   const {
-    locale, snapshot, view, setView, gameId, setGameId, onMutation, onAnswer,
+    locale, snapshot, view, setView, gameId, setGameId, onMutation, onGenerateQuestions, onAnswer,
     onLogout, onLocaleChange, onThemeChange, onTranslate, online, pendingCount,
   } = props;
   const t = messages[locale];
@@ -313,7 +317,7 @@ export function AppWorkspace(props: WorkspaceProps) {
   } else if (view === "questions" && canManageContent) {
     page = (
       <>
-        <SectionHeading eyebrow={t.workspace} title={t.questionsTitle} description={t.questionsDescription} action={<button className="primary-button" type="button" onClick={() => setDialog({ kind: "question", question: null })}><Plus size={16} />{t.newQuestion}</button>} />
+        <SectionHeading eyebrow={t.workspace} title={t.questionsTitle} description={t.questionsDescription} action={<><button className="secondary-button" type="button" onClick={() => setDialog({ kind: "generate-questions" })}><Sparkles size={16} />{t.generateWithAi}</button><button className="primary-button" type="button" onClick={() => setDialog({ kind: "question", question: null })}><Plus size={16} />{t.newQuestion}</button></>} />
         <div className="toolbar">
           <SearchBox value={filterText} onChange={setFilterText} placeholder={t.searchQuestions} />
           <select className="filter-select" value={filterTopic} onChange={(event) => setFilterTopic(event.target.value)}><option value="all">{t.allTopics}</option>{snapshot.topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.text}</option>)}</select>
@@ -381,6 +385,7 @@ export function AppWorkspace(props: WorkspaceProps) {
       {dialog?.kind === "game" && <GameEditorDialog locale={locale} snapshot={snapshot} game={dialog.game} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
       {dialog?.kind === "duplicate" && <DuplicateDialog locale={locale} snapshot={snapshot} game={dialog.game} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
       {dialog?.kind === "question" && <QuestionEditorDialog locale={locale} question={dialog.question} topics={snapshot.topics} onClose={() => setDialog(null)} onSubmit={submitMutation} onTranslate={onTranslate} user={user} />}
+      {dialog?.kind === "generate-questions" && <QuestionGenerationDialog locale={locale} topics={snapshot.topics} user={user} onClose={() => setDialog(null)} onGenerate={onGenerateQuestions} onSave={onMutation} />}
       {dialog?.kind === "topic" && <TopicEditorDialog locale={locale} topic={dialog.topic} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
       {dialog?.kind === "player" && <PlayerEditorDialog locale={locale} player={dialog.player} onClose={() => setDialog(null)} onSubmit={submitMutation} />}
     </div>
@@ -773,6 +778,106 @@ function QuestionEditorDialog({
     </>}
     {error && <p className="error-message">{error}</p>}
   </div><footer className="modal-footer"><button className="secondary-button" type="button" onClick={onClose}>{t.cancel}</button><button className="primary-button" type="submit" disabled={!topics.length}>{t.saveQuestion}</button></footer></form></DialogFrame>;
+}
+
+function QuestionGenerationDialog({
+  locale,
+  topics,
+  user,
+  onClose,
+  onGenerate,
+  onSave,
+}: {
+  locale: Locale;
+  topics: AppSnapshot["topics"];
+  user: AppSnapshot["user"];
+  onClose: () => void;
+  onGenerate: (payload: Record<string, unknown>) => Promise<GeneratedQuestionDraft[]>;
+  onSave: DialogSubmit;
+}) {
+  const t = messages[locale];
+  const [topicId, setTopicId] = useState(topics[0]?.id ?? "");
+  const [primaryLanguage, setPrimaryLanguage] = useState<Locale>(user.defaultLanguage);
+  const [difficulties, setDifficulties] = useState<number[]>([]);
+  const [countPerDifficulty, setCountPerDifficulty] = useState(1);
+  const [targetAudience, setTargetAudience] = useState("");
+  const [generatedQuestions, setGeneratedQuestions] = useState<GeneratedQuestionDraft[]>([]);
+  const [generating, setGenerating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const llmConfigured = Boolean(user.llmModel && (user.hasLlmToken || user.llmModel.toLowerCase().startsWith("ollama/")));
+
+  function toggleDifficulty(difficulty: number) {
+    setGeneratedQuestions([]);
+    setDifficulties((current) => current.includes(difficulty)
+      ? current.filter((value) => value !== difficulty)
+      : [...current, difficulty].sort((left, right) => left - right));
+  }
+
+  async function generate() {
+    setError("");
+    setGenerating(true);
+    try {
+      const questions = await onGenerate({
+        topicId,
+        primaryLanguage,
+        difficulties,
+        countPerDifficulty,
+        targetAudience: targetAudience.trim() || undefined,
+      });
+      setGeneratedQuestions(questions);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t.generationFailed);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function saveGenerated() {
+    setError("");
+    setSaving(true);
+    try {
+      const result = await onSave({
+        action: "question.batchCreate",
+        topicId,
+        questions: generatedQuestions.map((question) => ({
+          topicId,
+          difficulty: question.difficulty,
+          primaryLanguage,
+          variants: [{
+            language: primaryLanguage,
+            text: question.text,
+            answers: question.answers.map((answer, index) => ({
+              ...answer,
+              plausibility: [90, 75, 60, 45][index],
+            })),
+          }],
+        })),
+      });
+      if (result) onClose();
+      else setError(t.generationFailed);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t.generationFailed);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <DialogFrame title={t.generateQuestionsTitle} description={t.generateQuestionsDescription} onClose={onClose}>
+    <div className="modal-content generated-question-content">
+      <div className="form-grid">
+        <label className="field"><span>{t.topicsTitle}</span><select value={topicId} onChange={(event) => { setTopicId(event.target.value); setGeneratedQuestions([]); }} disabled={!topics.length || generating || saving}>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.text}</option>)}</select></label>
+        <label className="field"><span>{t.primaryLanguage}</span><select value={primaryLanguage} onChange={(event) => { setPrimaryLanguage(event.target.value as Locale); setGeneratedQuestions([]); }} disabled={generating || saving}><option value="en">{t.english}</option><option value="it">{t.italian}</option></select></label>
+      </div>
+      <fieldset className="difficulty-picker" disabled={generating || saving}><legend>{t.difficulties}</legend><div className="difficulty-options">{[1, 2, 3, 4, 5].map((difficulty) => <label className="difficulty-option" key={difficulty}><input type="checkbox" checked={difficulties.includes(difficulty)} onChange={() => toggleDifficulty(difficulty)} /><span>{difficulty}</span></label>)}</div></fieldset>
+      <label className="field"><span>{t.countPerDifficulty}</span><input type="number" min={1} max={10} value={countPerDifficulty} onChange={(event) => { setCountPerDifficulty(Number(event.target.value)); setGeneratedQuestions([]); }} disabled={generating || saving} /></label>
+      <label className="field"><span>{t.targetAudience} <span className="muted-copy">({t.optional})</span></span><textarea maxLength={240} value={targetAudience} onChange={(event) => { setTargetAudience(event.target.value); setGeneratedQuestions([]); }} placeholder={t.targetAudienceHint} disabled={generating || saving} /></label>
+      {!llmConfigured && <p className="muted-copy">{t.configureLlmFirst}</p>}
+      {generatedQuestions.length > 0 && <section className="generated-question-results"><p className="muted-copy">{t.generatedQuestionCount.replace("{count}", String(generatedQuestions.length))}</p><div className="generated-question-list">{generatedQuestions.map((question, index) => <article className="generated-question-card" key={`${question.difficulty}-${index}`}><div className="generated-question-heading"><strong>{t.difficulty} {question.difficulty}</strong><span>{index + 1}</span></div><p>{question.text}</p><ol>{question.answers.map((answer, answerIndex) => <li className={answer.correct ? "correct" : ""} key={answerIndex}>{answer.text}</li>)}</ol></article>)}</div></section>}
+      {error && <p className="error-message" role="alert">{error}</p>}
+    </div>
+    <footer className="modal-footer"><button className="secondary-button" type="button" onClick={onClose}>{t.cancel}</button><button className="secondary-button" type="button" onClick={() => void generate()} disabled={!topicId || !difficulties.length || !llmConfigured || generating || saving}>{generating ? t.generating : t.generate}</button>{generatedQuestions.length > 0 && <button className="primary-button" type="button" onClick={() => void saveGenerated()} disabled={saving || generating}>{saving ? t.saving : t.saveGeneratedQuestions.replace("{count}", String(generatedQuestions.length))}</button>}</footer>
+  </DialogFrame>;
 }
 
 function TopicEditorDialog({

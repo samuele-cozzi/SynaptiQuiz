@@ -104,13 +104,17 @@ function prompt(input: TranslationInput) {
   ].join("\n");
 }
 
-export async function translateQuestion(input: TranslationInput) {
+export async function requestLlmCompletion(input: {
+  modelId: string;
+  token: string | null;
+  systemPrompt: string;
+  userPrompt: string;
+}) {
   const { provider, model } = parseLlmModel(input.modelId);
   if (!input.token && provider !== "ollama") {
-    throw new LlmTranslationError("Add an LLM token in Options before translating.", 400);
+    throw new LlmTranslationError("Add an LLM token in Options before using AI features.", 400);
   }
 
-  const content = prompt(input);
   const headers: Record<string, string> = { "content-type": "application/json" };
   let url: string;
   let body: Record<string, unknown>;
@@ -123,8 +127,8 @@ export async function translateQuestion(input: TranslationInput) {
     body = {
       model,
       messages: [
-        { role: "system", content: "You are a precise translator. Return valid JSON only." },
-        { role: "user", content },
+        { role: "system", content: input.systemPrompt },
+        { role: "user", content: input.userPrompt },
       ],
     };
   } else if (provider === "anthropic") {
@@ -134,14 +138,14 @@ export async function translateQuestion(input: TranslationInput) {
     body = {
       model,
       max_tokens: 1200,
-      system: "You are a precise translator. Return valid JSON only.",
-      messages: [{ role: "user", content }],
+      system: input.systemPrompt,
+      messages: [{ role: "user", content: input.userPrompt }],
     };
   } else if (provider === "gemini") {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(input.token!)}`;
     body = {
-      systemInstruction: { parts: [{ text: "You are a precise translator. Return valid JSON only." }] },
-      contents: [{ role: "user", parts: [{ text: content }] }],
+      systemInstruction: { parts: [{ text: input.systemPrompt }] },
+      contents: [{ role: "user", parts: [{ text: input.userPrompt }] }],
       generationConfig: { responseMimeType: "application/json" },
     };
   } else {
@@ -153,8 +157,8 @@ export async function translateQuestion(input: TranslationInput) {
       stream: false,
       format: "json",
       messages: [
-        { role: "system", content: "You are a precise translator. Return valid JSON only." },
-        { role: "user", content },
+        { role: "system", content: input.systemPrompt },
+        { role: "user", content: input.userPrompt },
       ],
     };
   }
@@ -178,5 +182,15 @@ export async function translateQuestion(input: TranslationInput) {
   const responseBody: unknown = await response.json().catch(() => null);
   const translatedText = extractProviderText(provider, responseBody);
   if (!translatedText) throw new LlmTranslationError("The LLM provider returned an empty response.");
+  return translatedText;
+}
+
+export async function translateQuestion(input: TranslationInput) {
+  const translatedText = await requestLlmCompletion({
+    modelId: input.modelId,
+    token: input.token,
+    systemPrompt: "You are a precise translator. Return valid JSON only.",
+    userPrompt: prompt(input),
+  });
   return parseTranslation(translatedText);
 }
