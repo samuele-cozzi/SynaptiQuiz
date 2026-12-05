@@ -4,9 +4,18 @@ import {
   playerIndexForTurn,
   pointsForAnswer,
   sharedRanks,
+  shuffleAnswers,
 } from "./game-rules";
 
 describe("game rules", () => {
+  it("shuffles answer options without changing the source order", () => {
+    const options = ["a", "b", "c", "d"];
+    const randomValues = [0, 0, 0];
+    let randomIndex = 0;
+
+    expect(shuffleAnswers(options, () => randomValues[randomIndex++])).toEqual(["b", "c", "d", "a"]);
+    expect(options).toEqual(["a", "b", "c", "d"]);
+  });
   it("awards the configured points only for correct answers", () => {
     expect([1, 2, 3, 4, 5].map((difficulty) => pointsForAnswer(difficulty, true))).toEqual([10, 20, 50, 100, 150]);
     expect(pointsForAnswer(5, false)).toBe(0);

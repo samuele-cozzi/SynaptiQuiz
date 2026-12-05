@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import type { Locale } from "@/lib/messages";
 import { messages } from "@/lib/messages";
+import { shuffleAnswers } from "@/lib/game-rules";
 import { includedQuestionLanguages } from "@/lib/question-input";
 import type { AppSnapshot, GameRecord, LeaderboardEntry } from "@/lib/types";
 
@@ -38,7 +39,7 @@ type WorkspaceProps = {
   setGameId: (id: string | null) => void;
   onMutation: (payload: Record<string, unknown>) => Promise<{ result: { id?: string }; data: AppSnapshot }>;
   onTranslate: (payload: Record<string, unknown>) => Promise<{ text: string; answers: string[] }>;
-  onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<void>;
+  onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<boolean | null>;
   onLogout: () => Promise<void>;
   onLocaleChange: (locale: Locale) => void;
   onThemeChange: (theme: string) => void;
@@ -263,6 +264,7 @@ export function AppWorkspace(props: WorkspaceProps) {
     const game = snapshot.games.find((entry) => entry.id === gameId);
     page = game ? (
       <GamePlayView
+        key={game.id}
         game={game}
         locale={locale}
         userId={user.id}
@@ -466,14 +468,20 @@ function GamePlayView({
   pendingCount: number;
   onBack: () => void;
   onStart: () => Promise<unknown>;
-  onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<void>;
+  onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<boolean | null>;
 }) {
   const t = messages[locale];
   const [answering, setAnswering] = useState(false);
+  const [answerFeedback, setAnswerFeedback] = useState<"correct" | "incorrect" | null>(null);
+  const [feedbackSequence, setFeedbackSequence] = useState(0);
+  const [shuffledOptionsByQuestion] = useState(() => Object.fromEntries(
+    game.questions.map((question) => [question.id, shuffleAnswers(question.options)]),
+  ));
   const answeredCount = game.questions.filter((question) => question.answer).length;
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
   const availableQuestions = game.questions.filter((question) => !question.answer);
   const currentQuestion = availableQuestions.find((question) => question.id === selectedQuestionId) ?? availableQuestions[0];
+  const currentOptions = currentQuestion ? shuffledOptionsByQuestion[currentQuestion.id] ?? currentQuestion.options : [];
   const currentPlayer = game.players.length ? game.players[answeredCount % game.players.length] : undefined;
   const canStart = game.creator.id === userId || game.players.some((player) => player.id === userId);
   const finishedLocally = answeredCount === game.questions.length;
@@ -484,6 +492,7 @@ function GamePlayView({
   const tied = scores.length > 1 && scores[0].points === scores[1].points;
 
   return <div className="question-play">
+    {answerFeedback && <AnswerFeedback key={feedbackSequence} kind={answerFeedback} label={answerFeedback === "correct" ? t.answerCorrectFeedback : t.answerWrongFeedback} onComplete={() => setAnswerFeedback(null)} />}
     <button className="quiet-button" type="button" onClick={onBack}><ArrowLeft size={15} />{t.backToGames}</button>
     <SectionHeading eyebrow={game.name} title={game.status === "completed" ? t.gameComplete : game.name} description={`${game.players.length} ${t.playersLabel.toLowerCase()} · ${game.questions.length} ${t.questionsLabel.toLowerCase()} · ${game.language.toUpperCase()}`} />
     {game.status === "draft" ? (
@@ -500,11 +509,19 @@ function GamePlayView({
         <div className="play-topline"><span>{t.questionOf.replace("{current}", String(answeredCount + 1)).replace("{total}", String(game.questions.length))}</span><span>{t.chooseQuestion}</span></div>
         <div className="turn-banner"><Avatar username={currentPlayer.username} url={currentPlayer.avatar} /><strong>{currentPlayer.username}</strong><span>{currentPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
         <div className="question-pick-grid">{availableQuestions.map((question, index) => <button className={`question-pick ${currentQuestion?.id === question.id ? "active" : ""}`} type="button" key={question.id} onClick={() => setSelectedQuestionId(question.id)}><span>Q{String(index + 1).padStart(2, "0")}</span><strong>{question.topic}</strong><small>{question.difficulty}/5</small></button>)}</div>
-        <section className="play-question"><span className="eyebrow">{t.question} · {currentQuestion.difficulty}/5</span><h2>{currentQuestion.text}</h2><div className="answer-options">{currentQuestion.options.map((option, index) => <button className="answer-option" key={option.id} type="button" disabled={answering || !canStart} onClick={async () => { setAnswering(true); try { await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div></section>
+        <section className="play-question"><span className="eyebrow">{t.question} · {currentQuestion.difficulty}/5</span><h2>{currentQuestion.text}</h2><div className="answer-options">{currentOptions.map((option, index) => <button className="answer-option" key={option.id} type="button" disabled={answering || !canStart} onClick={async () => { setAnswering(true); try { const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); if (correct !== null) { setAnswerFeedback(correct ? "correct" : "incorrect"); setFeedbackSequence((sequence) => sequence + 1); } } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div></section>
         <div className="game-scoreboard">{game.players.map((player) => <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{game.questions.filter((question) => question.answer?.player.id === player.id).length} / {game.questions.length / game.players.length}</strong></div>)}</div>
         {!online && <div className="offline-banner">{t.offline}</div>}
       </>
     ) : <EmptyState title={t.noGames} description={t.noGamesDescription} />}
+  </div>;
+}
+
+function AnswerFeedback({ kind, label, onComplete }: { kind: "correct" | "incorrect"; label: string; onComplete: () => void }) {
+  const colors = ["#e94f37", "#f2bd3d", "#2f8f6b", "#3978c5", "#d85e9b"];
+  return <div className={`answer-feedback ${kind}`} role="status" aria-live="polite" onAnimationEnd={(event) => { if (event.target === event.currentTarget) onComplete(); }}>
+    {kind === "correct" && Array.from({ length: 36 }, (_, index) => <span className="confetti-piece" key={index} style={{ left: `${(index * 37) % 100}%`, animationDelay: `${(index % 8) * 0.045}s`, backgroundColor: colors[index % colors.length] }} />)}
+    <span className={`answer-feedback-label ${kind}`}>{label}</span>
   </div>;
 }
 

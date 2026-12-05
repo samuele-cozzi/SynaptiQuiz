@@ -1,5 +1,14 @@
 export const difficultyPoints = [10, 20, 50, 100, 150] as const;
 
+export function shuffleAnswers<T>(answers: readonly T[], random: () => number = Math.random) {
+  const shuffled = [...answers];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  return shuffled;
+}
+
 export function pointsForAnswer(difficulty: number, correct: boolean) {
   if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > difficultyPoints.length) {
     throw new RangeError("Difficulty must be an integer from 1 to 5.");

@@ -218,6 +218,16 @@ a { color: inherit; text-decoration: none; }
 .answer-option:hover { border-color: var(--green); background: var(--green-soft); }
 .answer-option:disabled { opacity: 1; }
 .answer-letter { width: 26px; height: 26px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 5px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 800; }
+.answer-feedback { position: fixed; z-index: 30; inset: 0; display: flex; justify-content: center; align-items: flex-start; overflow: hidden; padding: max(24px, env(safe-area-inset-top)) 16px 0; pointer-events: none; animation: answer-feedback-fade 1.45s ease-out forwards; }
+.answer-feedback.incorrect { background: rgb(190 57 49 / 12%); animation-duration: .85s; }
+.answer-feedback-label { z-index: 1; padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--green-deep); background: var(--surface); box-shadow: var(--shadow); font-size: 13px; font-weight: 800; animation: answer-label-in .22s ease-out both; }
+.answer-feedback-label.incorrect { color: #a6332b; animation: answer-wrong-shake .55s ease-in-out both; }
+.confetti-piece { position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 2px; animation: confetti-fall 1.35s cubic-bezier(.15,.55,.35,1) forwards; }
+.confetti-piece:nth-child(3n) { width: 5px; height: 9px; }
+@keyframes confetti-fall { to { transform: translateY(110vh) rotate(650deg); opacity: 0; } }
+@keyframes answer-feedback-fade { 0%, 74% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes answer-label-in { from { opacity: 0; transform: translateY(-10px) scale(.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes answer-wrong-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 .turn-banner { display: flex; align-items: center; gap: 9px; margin: 0 0 15px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 .turn-banner .avatar { width: 28px; height: 28px; }
 .turn-banner strong { font-size: 12px; }
@@ -302,4 +312,10 @@ a { color: inherit; text-decoration: none; }
   .settings-group { grid-template-columns: 1fr; gap: 12px; }
   .question-play { padding-bottom: 10px; }
   .play-topline { margin-bottom: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-feedback,
+  .confetti-piece,
+  .answer-feedback-label { animation-duration: .01ms !important; }
 }

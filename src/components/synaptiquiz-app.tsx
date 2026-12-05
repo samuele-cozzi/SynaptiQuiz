@@ -215,7 +215,7 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
     return result.translation;
   }
 
-  async function answerQuestion(game: GameRecord, questionId: string, playerId: string, optionId: string) {
+  async function answerQuestion(game: GameRecord, questionId: string, playerId: string, optionId: string): Promise<boolean | null> {
     const event: PendingAnswer = {
       clientEventId: crypto.randomUUID(),
       gameId: game.id,
@@ -236,10 +236,10 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
         setOnline(false);
       }
       if (response) {
-        const result = (await response.json()) as { error?: string };
+        const result = (await response.json()) as { error?: string; correct?: boolean };
         if (!response.ok) throw new Error(result.error ?? t.networkError);
         await refresh();
-        return;
+        return typeof result.correct === "boolean" ? result.correct : null;
       }
     }
     await queueAnswer(event);
@@ -247,6 +247,7 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
     setPendingCount(queued.length);
     setSnapshot((current) => current && applyQueuedAnswers(current, [event]));
     setOnline(false);
+    return null;
   }
 
   async function logout() {
