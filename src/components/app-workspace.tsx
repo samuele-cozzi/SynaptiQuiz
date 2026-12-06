@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   BrainCircuit,
@@ -507,8 +507,24 @@ function GamePlayView({
   const [feedbackSequence, setFeedbackSequence] = useState(0);
   const answeredCount = game.questions.filter((question) => question.answer).length;
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
+  const [answeredResult, setAnsweredResult] = useState<{
+    questionId: string;
+    optionId: string;
+    correct: boolean;
+    playerId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!answeredResult) return;
+    const timer = window.setTimeout(() => {
+      setAnsweredResult(null);
+      setSelectedQuestionId(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [answeredResult]);
   const availableQuestions = game.questions.filter((question) => !question.answer);
-  const currentQuestion = availableQuestions.find((question) => question.id === selectedQuestionId) ?? availableQuestions[0];
+  const currentQuestion = selectedQuestionId
+    ? game.questions.find((question) => question.id === selectedQuestionId && (!question.answer || answeredResult?.questionId === question.id))
+    : undefined;
   const currentOptions = currentQuestion
     ? (() => {
         let seed = 2166136261;
@@ -524,6 +540,9 @@ function GamePlayView({
       })()
     : [];
   const currentPlayer = game.players.length ? game.players[answeredCount % game.players.length] : undefined;
+  const displayPlayer = answeredResult
+    ? game.players.find((player) => player.id === answeredResult.playerId) ?? currentPlayer
+    : currentPlayer;
   const canStart = game.creator.id === userId || game.players.some((player) => player.id === userId);
   const finishedLocally = answeredCount === game.questions.length;
   const externalRemaining = Math.max(0, game.helpers.external.total - game.helpers.external.used);
@@ -556,25 +575,31 @@ function GamePlayView({
     <SectionHeading eyebrow={game.name} title={game.status === "completed" ? t.gameComplete : game.name} description={`${game.players.length} ${t.playersLabel.toLowerCase()} · ${game.questions.length} ${t.questionsLabel.toLowerCase()} · ${game.language.toUpperCase()}`} />
     {game.status === "draft" ? (
       <section className="panel"><div className="panel-body"><div className="turn-banner"><Gamepad2 size={17} /><strong>{game.players.map((player) => player.username).join(" · ")}</strong><span>{game.questions.length} questions</span></div><p className="muted-copy">{t.gameFormNote}</p><button className="primary-button" type="button" disabled={!canStart || !online} onClick={() => void onStart()}><Play size={15} />{t.startGame}</button></div></section>
-    ) : game.status === "completed" || finishedLocally ? (
+    ) : !answeredResult && (game.status === "completed" || finishedLocally) ? (
       <>
         <div className="result-banner"><h2>{game.status === "completed" ? (tied ? t.tieGame : `${t.winner}: ${scores[0]?.player.username ?? ""}`) : t.syncing}</h2><p>{game.status === "completed" ? `${scores[0]?.points ?? 0} ${t.pointsShort}` : `${pendingCount} ${t.pendingSync}`}</p></div>
         <div className="game-scoreboard">{scores.map(({ player, points }) => <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{points} {t.pointsShort}</strong></div>)}</div>
         {game.status === "completed" && <div className="result-list">{game.questions.map((question, index) => <div className="result-question" key={question.id}><strong>{index + 1}. {question.text}</strong><span className="result-answer correct">{t.correct}: {question.options.find((option) => option.correct)?.text}</span>{question.answer && <span className="result-answer">{question.answer.player.username}: {question.answer.selectedText} · {question.answer.points ?? 0} {t.pointsShort}</span>}</div>)}</div>}
       </>
-    ) : currentQuestion && currentPlayer ? (
+    ) : currentQuestion && displayPlayer ? (
       <>
         <div className="play-progress"><span style={{ width: `${(answeredCount / game.questions.length) * 100}%` }} /></div>
-        <div className="play-topline"><span>{t.questionOf.replace("{current}", String(answeredCount + 1)).replace("{total}", String(game.questions.length))}</span><span>{t.chooseQuestion}</span></div>
-        <div className="turn-banner"><Avatar username={currentPlayer.username} url={currentPlayer.avatar} /><strong>{currentPlayer.username}</strong><span>{currentPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
-        <div className="question-pick-grid">{availableQuestions.map((question, index) => <button className={`question-pick ${currentQuestion?.id === question.id ? "active" : ""}`} type="button" key={question.id} onClick={() => setSelectedQuestionId(question.id)}><span>Q{String(index + 1).padStart(2, "0")}</span><strong>{question.topic}</strong><small><DifficultyStars difficulty={question.difficulty} size={10} /></small></button>)}</div>
+        <div className="play-topline">
+          <span>{t.questionOf.replace("{current}", String(answeredResult ? answeredCount : answeredCount + 1)).replace("{total}", String(game.questions.length))}</span>
+          {!answeredResult && (
+            <button className="quiet-button" type="button" disabled={answering || usingHelper} onClick={() => setSelectedQuestionId(null)}>
+              <ArrowLeft size={14} />{t.backToQuestions}
+            </button>
+          )}
+        </div>
+        <div className="turn-banner"><Avatar username={displayPlayer.username} url={displayPlayer.avatar} /><strong>{displayPlayer.username}</strong><span>{displayPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
         {hasAnyHelpers && (
           <div className="helper-bar" aria-label={t.helpers}>
             {game.helpers.external.total > 0 && (
               <button
                 className="helper-button"
                 type="button"
-                disabled={usingHelper || answering || !canStart || !online || externalRemaining <= 0 || currentQuestion.externalHelpUsed}
+                disabled={usingHelper || answering || Boolean(answeredResult) || !canStart || !online || externalRemaining <= 0 || currentQuestion.externalHelpUsed}
                 onClick={() => void triggerHelper("external")}
               >
                 <LifeBuoy size={15} />
@@ -586,7 +611,7 @@ function GamePlayView({
               <button
                 className="helper-button"
                 type="button"
-                disabled={usingHelper || answering || !canStart || !online || fiftyFiftyRemaining <= 0 || fiftyFiftyUsedOnQuestion}
+                disabled={usingHelper || answering || Boolean(answeredResult) || !canStart || !online || fiftyFiftyRemaining <= 0 || fiftyFiftyUsedOnQuestion}
                 onClick={() => void triggerHelper("fifty_fifty")}
               >
                 <Percent size={15} />
@@ -598,7 +623,7 @@ function GamePlayView({
               <button
                 className="helper-button"
                 type="button"
-                disabled={usingHelper || answering || !canStart || !online || switchRemaining <= 0}
+                disabled={usingHelper || answering || Boolean(answeredResult) || !canStart || !online || switchRemaining <= 0}
                 onClick={() => void triggerHelper("switch")}
               >
                 <RefreshCw size={15} />
@@ -625,9 +650,45 @@ function GamePlayView({
           <div className="play-question-body">
             <h2>{currentQuestion.text}</h2>
             {currentQuestion.externalHelpUsed && <p className="helper-active-note"><LifeBuoy size={14} />{t.externalHelpActive}</p>}
-            <div className="answer-options">{currentOptions.map((option, index) => <button className={`answer-option${option.eliminated ? " eliminated" : ""}`} key={option.id} type="button" disabled={answering || usingHelper || !canStart || Boolean(option.eliminated)} onClick={async () => { setAnswering(true); try { const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); if (correct !== null) { setAnswerFeedback(correct ? "correct" : "incorrect"); setFeedbackSequence((sequence) => sequence + 1); } } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div>
+            <div className="answer-options">{currentOptions.map((option, index) => {
+              const isSelected = answeredResult?.questionId === currentQuestion.id && answeredResult.optionId === option.id;
+              const resultClass = isSelected ? (answeredResult.correct ? " selected-correct" : " selected-incorrect") : "";
+              return (
+                <button
+                  className={`answer-option${option.eliminated ? " eliminated" : ""}${resultClass}`}
+                  key={option.id}
+                  type="button"
+                  disabled={answering || usingHelper || Boolean(answeredResult) || !canStart || Boolean(option.eliminated)}
+                  onClick={async () => {
+                    if (!currentPlayer) return;
+                    setAnswering(true);
+                    try {
+                      const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id);
+                      if (correct !== null) {
+                        setAnsweredResult({ questionId: currentQuestion.id, optionId: option.id, correct, playerId: currentPlayer.id });
+                        setAnswerFeedback(correct ? "correct" : "incorrect");
+                        setFeedbackSequence((sequence) => sequence + 1);
+                      }
+                    } finally {
+                      setAnswering(false);
+                    }
+                  }}
+                >
+                  <span className="answer-letter">{String.fromCharCode(65 + index)}</span>
+                  {option.text}
+                </button>
+              );
+            })}</div>
           </div>
         </section>
+        {!online && <div className="offline-banner">{t.offline}</div>}
+      </>
+    ) : currentPlayer ? (
+      <>
+        <div className="play-progress"><span style={{ width: `${(answeredCount / game.questions.length) * 100}%` }} /></div>
+        <div className="play-topline"><span>{t.questionOf.replace("{current}", String(answeredCount + 1)).replace("{total}", String(game.questions.length))}</span><span>{t.chooseQuestion}</span></div>
+        <div className="turn-banner"><Avatar username={currentPlayer.username} url={currentPlayer.avatar} /><strong>{currentPlayer.username}</strong><span>{currentPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
+        <div className="question-pick-grid">{availableQuestions.map((question, index) => <button className="question-pick" type="button" key={question.id} onClick={() => setSelectedQuestionId(question.id)}><span>Q{String(index + 1).padStart(2, "0")}</span><strong>{question.topic}</strong><small><DifficultyStars difficulty={question.difficulty} size={10} /></small></button>)}</div>
         <div className="game-scoreboard">{game.players.map((player) => <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{game.questions.filter((question) => question.answer?.player.id === player.id).length} / {game.questions.length / game.players.length}</strong></div>)}</div>
         {!online && <div className="offline-banner">{t.offline}</div>}
       </>
