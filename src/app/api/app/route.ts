@@ -32,7 +32,18 @@ const gameInclude = {
   questions: {
     orderBy: { position: "asc" },
     include: {
-      variant: { select: { questionId: true } },
+      variant: {
+        select: {
+          questionId: true,
+          question: {
+            select: {
+              topic: {
+                select: { image: true },
+              },
+            },
+          },
+        },
+      },
       options: { orderBy: { position: "asc" } },
       answer: { include: { player: { select: publicUserSelect }, selectedOption: true } },
     },
@@ -101,6 +112,7 @@ function serializeGame(game: GameWithDetails, canReview: boolean) {
       position: question.position,
       text: question.questionText,
       topic: question.topicText,
+      topicImage: question.variant.question.topic.image,
       difficulty: question.difficulty,
       externalHelpUsed: question.externalHelpUsed,
       options: question.options.map((option) => ({

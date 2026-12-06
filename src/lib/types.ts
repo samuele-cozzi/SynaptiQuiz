@@ -60,6 +60,7 @@ export type GameQuestion = {
   position: number;
   text: string;
   topic: string;
+  topicImage: string | null;
   difficulty: number;
   externalHelpUsed: boolean;
   options: AnswerOption[];
