@@ -88,3 +88,8 @@ npm run build
 ```
 
 The GitHub Actions workflow runs these checks on pull requests and publishes one Docker Hub image on pushes when `DOCKER_HUB_USERNAME` and `DOCKER_HUB_TOKEN` repository secrets are configured. Push a SemVer tag such as `v1.2.3` to publish the `1.2.3`, `1.2`, `1`, and `latest` tags.
+
+```bash
+$ git tag -a v0.2.1 -m "Release v0.2.1"
+$ git push origin v0.2.1
+```
