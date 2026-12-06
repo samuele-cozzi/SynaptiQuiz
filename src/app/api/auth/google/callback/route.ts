@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
     user = await prisma.user.create({
       data: {
         username,
-        role: "player",
+        role: "editor",
         identities: { create: { provider: "google", providerAccountId: identity.sub } },
       },
     });

@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       data: {
         username: username!,
         passwordHash: await hash(password!, 12),
-        role: "player",
+        role: "editor",
       },
     });
   } else if (action === "guest") {
