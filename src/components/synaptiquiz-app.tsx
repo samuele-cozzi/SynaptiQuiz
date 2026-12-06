@@ -159,7 +159,20 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
     };
     window.addEventListener("offline", goOffline);
     window.addEventListener("online", goOnline);
-    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    if ("serviceWorker" in navigator) {
+      if (process.env.NODE_ENV === "production") {
+        void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      } else {
+        void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
+          const appRegistrations = registrations.filter((registration) =>
+            [registration.active, registration.waiting, registration.installing]
+              .some((worker) => worker && new URL(worker.scriptURL).pathname === "/sw.js"),
+          );
+          await Promise.all(appRegistrations.map((registration) => registration.unregister()));
+          await window.caches.delete("synaptiquiz-shell-v1");
+        }).catch(() => undefined);
+      }
+    }
     return () => {
       active = false;
       window.removeEventListener("offline", goOffline);
