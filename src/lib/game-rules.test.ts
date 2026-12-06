@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   hasFairQuestionCount,
+  pickFiftyFiftyEliminations,
   playerIndexForTurn,
   pointsForAnswer,
   sharedRanks,
@@ -39,5 +40,18 @@ describe("game rules", () => {
       { name: "C", points: 10, rank: 3 },
     ]);
     expect(sharedRanks([{ name: "A", points: 0 }, { name: "B", points: 0 }]).map((entry) => entry.rank)).toEqual([1, 1]);
+  });
+
+  it("picks two wrong options for the 50% helper and never removes the correct one", () => {
+    const options = [
+      { id: "o1", correct: true },
+      { id: "o2", correct: false },
+      { id: "o3", correct: false },
+      { id: "o4", correct: false },
+    ];
+    const eliminated = pickFiftyFiftyEliminations(options, () => 0);
+    expect(eliminated).toHaveLength(2);
+    expect(eliminated).not.toContain("o1");
+    expect(new Set(eliminated).size).toBe(2);
   });
 });

@@ -27,6 +27,7 @@ export type AnswerOption = {
   text: string;
   correct?: boolean;
   plausibility: number;
+  eliminated?: boolean;
 };
 
 export type QuestionVariant = {
@@ -60,8 +61,15 @@ export type GameQuestion = {
   text: string;
   topic: string;
   difficulty: number;
+  externalHelpUsed: boolean;
   options: AnswerOption[];
   answer: GameAnswer | null;
+};
+
+export type GameHelpers = {
+  external: { total: number; used: number };
+  fiftyFifty: { total: number; used: number };
+  switch: { total: number; used: number };
 };
 
 export type GameRecord = {
@@ -71,6 +79,7 @@ export type GameRecord = {
   status: "draft" | "in_progress" | "completed";
   createdAt: string;
   updatedAt: string;
+  helpers: GameHelpers;
   creator: AppUser;
   players: Player[];
   questions: GameQuestion[];

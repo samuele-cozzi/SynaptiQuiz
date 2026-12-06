@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { isPrismaUniqueConstraintError, prisma } from "@/lib/db";
-import { hasFairQuestionCount, playerIndexForTurn, pointsForAnswer, sharedRanks } from "@/lib/game-rules";
+import { hasFairQuestionCount, pickFiftyFiftyEliminations, playerIndexForTurn, pointsForAnswer, sharedRanks } from "@/lib/game-rules";
 import { decryptLlmToken, encryptLlmToken } from "@/lib/llm-secret";
 import { LlmTranslationError, parseLlmModel, translateQuestion } from "@/lib/llm-translation";
 import { generateQuestions, questionGenerationInputSchema } from "@/lib/question-generation";
@@ -57,6 +57,9 @@ const gameInputSchema = z.object({
   language: z.enum(["en", "it"]),
   playerIds: z.array(z.string()).min(1),
   questionIds: z.array(z.string()).min(1),
+  helperExternalCount: z.number().int().min(0).max(99).default(0),
+  helperFiftyFiftyCount: z.number().int().min(0).max(99).default(0),
+  helperSwitchCount: z.number().int().min(0).max(99).default(0),
 });
 
 const questionTranslationInputSchema = z.object({
@@ -85,6 +88,11 @@ function serializeGame(game: GameWithDetails, canReview: boolean) {
     status: game.status,
     createdAt: game.createdAt,
     updatedAt: game.updatedAt,
+    helpers: {
+      external: { total: game.helperExternalCount, used: game.helperExternalUsed },
+      fiftyFifty: { total: game.helperFiftyFiftyCount, used: game.helperFiftyFiftyUsed },
+      switch: { total: game.helperSwitchCount, used: game.helperSwitchUsed },
+    },
     creator: game.creator,
     players: game.players.map((entry) => ({ ...entry.user, position: entry.position })),
     questions: game.questions.map((question) => ({
@@ -94,11 +102,13 @@ function serializeGame(game: GameWithDetails, canReview: boolean) {
       text: question.questionText,
       topic: question.topicText,
       difficulty: question.difficulty,
+      externalHelpUsed: question.externalHelpUsed,
       options: question.options.map((option) => ({
         id: option.id,
         position: option.position,
         text: option.text,
         plausibility: option.plausibility,
+        eliminated: option.eliminated,
         correct: reveal ? option.correct : undefined,
       })),
       answer: question.answer
@@ -253,6 +263,9 @@ async function createGame(
     data: {
       name: input.name,
       language: input.language,
+      helperExternalCount: input.helperExternalCount,
+      helperFiftyFiftyCount: input.helperFiftyFiftyCount,
+      helperSwitchCount: input.helperSwitchCount,
       creatorId,
       players: { create: playerIds.map((userId, position) => ({ userId, position })) },
       questions: {
@@ -530,6 +543,9 @@ export async function POST(request: Request) {
           data: {
             name: gameInput.name,
             language: gameInput.language,
+            helperExternalCount: gameInput.helperExternalCount,
+            helperFiftyFiftyCount: gameInput.helperFiftyFiftyCount,
+            helperSwitchCount: gameInput.helperSwitchCount,
             players: { deleteMany: {}, create: playerIds.map((userId, position) => ({ userId, position })) },
             questions: {
               deleteMany: {},
@@ -583,6 +599,9 @@ export async function POST(request: Request) {
         language: language ?? (source.language as "en" | "it"),
         playerIds: playerIds ?? source.players.map((player) => player.userId),
         questionIds: questionIds ?? source.questions.map((question) => question.variant.questionId),
+        helperExternalCount: source.helperExternalCount,
+        helperFiftyFiftyCount: source.helperFiftyFiftyCount,
+        helperSwitchCount: source.helperSwitchCount,
       };
       result = await prisma.$transaction((tx) => createGame(tx, user.id, duplicateInput));
     } else if (action === "game.start") {
@@ -633,6 +652,7 @@ export async function POST(request: Request) {
         }
         const option = question.options.find((item) => item.id === answerInput.selectedOptionId);
         if (!option) throw new ApiError("Choose one of this question's answers.");
+        if (option.eliminated) throw new ApiError("This option was removed by 50%.");
 
         const claimedTurn = await tx.game.updateMany({
           where: { id: game.id, status: "in_progress", turnVersion: game.turnVersion },
@@ -656,6 +676,137 @@ export async function POST(request: Request) {
           await tx.game.update({ where: { id: game.id }, data: { status: "completed" } });
         }
         return { ok: true, correct, points, duplicate: false };
+      });
+    } else if (action === "game.useHelper") {
+      const helperInput = parseOrThrow(
+        z.object({
+          gameId: z.string(),
+          gameQuestionId: z.string(),
+          playerId: z.string(),
+          helper: z.enum(["external", "fifty_fifty", "switch"]),
+        }),
+        input,
+      );
+      result = await prisma.$transaction(async (tx) => {
+        const game = await tx.game.findUnique({
+          where: { id: helperInput.gameId },
+          include: {
+            players: { orderBy: { position: "asc" } },
+            questions: {
+              include: {
+                answer: true,
+                options: true,
+                variant: { select: { questionId: true } },
+              },
+            },
+          },
+        });
+        if (!game) throw new ApiError("Game not found.", 404);
+        if (game.status !== "in_progress") throw new ApiError("Helpers can only be used while the game is in progress.", 409);
+        if (game.creatorId !== user.id && !game.players.some((player) => player.userId === user.id)) {
+          throw new ApiError("You are not allowed to play this game.", 403);
+        }
+        const question = game.questions.find((item) => item.id === helperInput.gameQuestionId);
+        if (!question || question.answer) throw new ApiError("This question has already been answered.", 409);
+        const answeredCount = game.questions.filter((item) => item.answer).length;
+        const currentPlayer = game.players[playerIndexForTurn(answeredCount, game.players.length)];
+        if (!currentPlayer || currentPlayer.userId !== helperInput.playerId) {
+          throw new ApiError("It is another player's turn.", 409);
+        }
+
+        const claimedTurn = await tx.game.updateMany({
+          where: { id: game.id, status: "in_progress", turnVersion: game.turnVersion },
+          data: { turnVersion: { increment: 1 } },
+        });
+        if (claimedTurn.count !== 1) throw new ApiError("The game changed while using this helper. Refresh and retry.", 409);
+
+        if (helperInput.helper === "external") {
+          if (game.helperExternalUsed >= game.helperExternalCount) {
+            throw new ApiError("No external help uses remaining.", 409);
+          }
+          if (question.externalHelpUsed) {
+            throw new ApiError("External help was already used on this question.", 409);
+          }
+          await tx.gameQuestion.update({
+            where: { id: question.id },
+            data: { externalHelpUsed: true },
+          });
+          await tx.game.update({
+            where: { id: game.id },
+            data: { helperExternalUsed: { increment: 1 } },
+          });
+          return { ok: true, helper: "external" };
+        }
+
+        if (helperInput.helper === "fifty_fifty") {
+          if (game.helperFiftyFiftyUsed >= game.helperFiftyFiftyCount) {
+            throw new ApiError("No 50% uses remaining.", 409);
+          }
+          if (question.options.some((option) => option.eliminated)) {
+            throw new ApiError("50% was already used on this question.", 409);
+          }
+          const eliminatedIds = pickFiftyFiftyEliminations(question.options);
+          await tx.gameQuestionOption.updateMany({
+            where: { id: { in: eliminatedIds } },
+            data: { eliminated: true },
+          });
+          await tx.game.update({
+            where: { id: game.id },
+            data: { helperFiftyFiftyUsed: { increment: 1 } },
+          });
+          return { ok: true, helper: "fifty_fifty", eliminatedIds };
+        }
+
+        if (game.helperSwitchUsed >= game.helperSwitchCount) {
+          throw new ApiError("No switch uses remaining.", 409);
+        }
+        const usedQuestionIds = game.questions.map((item) => item.variant.questionId);
+        const candidates = (
+          await tx.questionSet.findMany({
+            where: { isActive: true, id: { notIn: usedQuestionIds } },
+            include: {
+              topic: true,
+              variants: {
+                where: { language: game.language },
+                include: { answers: { orderBy: { position: "asc" } } },
+              },
+            },
+          })
+        ).filter((candidate) => candidate.variants[0]?.answers.length === 4);
+
+        if (!candidates.length) {
+          throw new ApiError("No replacement questions are available in this language.", 409);
+        }
+        const sameDifficulty = candidates.filter((candidate) => candidate.difficulty === question.difficulty);
+        const pool = sameDifficulty.length ? sameDifficulty : candidates;
+        const replacement = pool[Math.floor(Math.random() * pool.length)];
+        const replacementVariant = replacement.variants[0];
+
+        await tx.gameQuestion.update({
+          where: { id: question.id },
+          data: {
+            variantId: replacementVariant.id,
+            questionText: replacementVariant.text,
+            topicText: replacement.topic.text,
+            difficulty: replacement.difficulty,
+            externalHelpUsed: false,
+            options: {
+              deleteMany: {},
+              create: replacementVariant.answers.map((answer) => ({
+                position: answer.position,
+                text: answer.text,
+                correct: answer.correct,
+                plausibility: answer.plausibility,
+                eliminated: false,
+              })),
+            },
+          },
+        });
+        await tx.game.update({
+          where: { id: game.id },
+          data: { helperSwitchUsed: { increment: 1 } },
+        });
+        return { ok: true, helper: "switch" };
       });
     } else {
       throw new ApiError("Unknown action.");

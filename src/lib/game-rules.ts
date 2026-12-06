@@ -39,3 +39,14 @@ export function sharedRanks<T extends { points: number }>(entries: T[]) {
       return { ...entry, rank };
     });
 }
+
+export function pickFiftyFiftyEliminations<T extends { id: string; correct: boolean; eliminated?: boolean }>(
+  options: readonly T[],
+  random: () => number = Math.random,
+) {
+  const wrongOptions = options.filter((option) => !option.correct && !option.eliminated);
+  if (wrongOptions.length < 2) {
+    throw new RangeError("At least two wrong options are required for 50%.");
+  }
+  return shuffleAnswers(wrongOptions, random).slice(0, 2).map((option) => option.id);
+}

@@ -10,11 +10,14 @@ import {
   Gamepad2,
   Languages,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Moon,
   Pencil,
+  Percent,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sparkles,
@@ -277,6 +280,15 @@ export function AppWorkspace(props: WorkspaceProps) {
         pendingCount={pendingCount}
         onBack={() => { setGameId(null); setView("games"); }}
         onStart={() => submitMutation({ action: "game.start", id: game.id })}
+        onUseHelper={(questionId, playerId, helper) =>
+          submitMutation({
+            action: "game.useHelper",
+            gameId: game.id,
+            gameQuestionId: questionId,
+            playerId,
+            helper,
+          })
+        }
         onAnswer={onAnswer}
       />
     ) : <EmptyState title={t.noGames} description={t.noGamesDescription} />;
@@ -474,6 +486,7 @@ function GamePlayView({
   pendingCount,
   onBack,
   onStart,
+  onUseHelper,
   onAnswer,
 }: {
   game: GameRecord;
@@ -483,28 +496,58 @@ function GamePlayView({
   pendingCount: number;
   onBack: () => void;
   onStart: () => Promise<unknown>;
+  onUseHelper: (questionId: string, playerId: string, helper: "external" | "fifty_fifty" | "switch") => Promise<unknown>;
   onAnswer: (game: GameRecord, questionId: string, playerId: string, optionId: string) => Promise<boolean | null>;
 }) {
   const t = messages[locale];
   const [answering, setAnswering] = useState(false);
+  const [usingHelper, setUsingHelper] = useState(false);
   const [answerFeedback, setAnswerFeedback] = useState<"correct" | "incorrect" | null>(null);
   const [feedbackSequence, setFeedbackSequence] = useState(0);
-  const [shuffledOptionsByQuestion] = useState(() => Object.fromEntries(
-    game.questions.map((question) => [question.id, shuffleAnswers(question.options)]),
-  ));
   const answeredCount = game.questions.filter((question) => question.answer).length;
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
   const availableQuestions = game.questions.filter((question) => !question.answer);
   const currentQuestion = availableQuestions.find((question) => question.id === selectedQuestionId) ?? availableQuestions[0];
-  const currentOptions = currentQuestion ? shuffledOptionsByQuestion[currentQuestion.id] ?? currentQuestion.options : [];
+  const currentOptions = currentQuestion
+    ? (() => {
+        let seed = 2166136261;
+        const key = `${currentQuestion.id}:${currentQuestion.questionId}`;
+        for (let i = 0; i < key.length; i += 1) {
+          seed ^= key.charCodeAt(i);
+          seed = Math.imul(seed, 16777619);
+        }
+        return shuffleAnswers(currentQuestion.options, () => {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        });
+      })()
+    : [];
   const currentPlayer = game.players.length ? game.players[answeredCount % game.players.length] : undefined;
   const canStart = game.creator.id === userId || game.players.some((player) => player.id === userId);
   const finishedLocally = answeredCount === game.questions.length;
+  const externalRemaining = Math.max(0, game.helpers.external.total - game.helpers.external.used);
+  const fiftyFiftyRemaining = Math.max(0, game.helpers.fiftyFifty.total - game.helpers.fiftyFifty.used);
+  const switchRemaining = Math.max(0, game.helpers.switch.total - game.helpers.switch.used);
+  const hasAnyHelpers =
+    game.helpers.external.total > 0 ||
+    game.helpers.fiftyFifty.total > 0 ||
+    game.helpers.switch.total > 0;
+  const fiftyFiftyUsedOnQuestion = currentOptions.some((option) => option.eliminated);
   const scores = game.players.map((player) => ({
     player,
     points: game.questions.reduce((total, question) => total + (question.answer?.player.id === player.id ? question.answer.points ?? 0 : 0), 0),
   })).sort((left, right) => right.points - left.points);
   const tied = scores.length > 1 && scores[0].points === scores[1].points;
+
+  async function triggerHelper(helper: "external" | "fifty_fifty" | "switch") {
+    if (!currentQuestion || !currentPlayer) return;
+    setUsingHelper(true);
+    try {
+      await onUseHelper(currentQuestion.id, currentPlayer.id, helper);
+    } finally {
+      setUsingHelper(false);
+    }
+  }
 
   return <div className="question-play">
     {answerFeedback && <AnswerFeedback key={feedbackSequence} kind={answerFeedback} label={answerFeedback === "correct" ? t.answerCorrectFeedback : t.answerWrongFeedback} onComplete={() => setAnswerFeedback(null)} />}
@@ -524,7 +567,52 @@ function GamePlayView({
         <div className="play-topline"><span>{t.questionOf.replace("{current}", String(answeredCount + 1)).replace("{total}", String(game.questions.length))}</span><span>{t.chooseQuestion}</span></div>
         <div className="turn-banner"><Avatar username={currentPlayer.username} url={currentPlayer.avatar} /><strong>{currentPlayer.username}</strong><span>{currentPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
         <div className="question-pick-grid">{availableQuestions.map((question, index) => <button className={`question-pick ${currentQuestion?.id === question.id ? "active" : ""}`} type="button" key={question.id} onClick={() => setSelectedQuestionId(question.id)}><span>Q{String(index + 1).padStart(2, "0")}</span><strong>{question.topic}</strong><small>{question.difficulty}/5</small></button>)}</div>
-        <section className="play-question"><span className="eyebrow">{t.question} · {currentQuestion.difficulty}/5</span><h2>{currentQuestion.text}</h2><div className="answer-options">{currentOptions.map((option, index) => <button className="answer-option" key={option.id} type="button" disabled={answering || !canStart} onClick={async () => { setAnswering(true); try { const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); if (correct !== null) { setAnswerFeedback(correct ? "correct" : "incorrect"); setFeedbackSequence((sequence) => sequence + 1); } } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div></section>
+        {hasAnyHelpers && (
+          <div className="helper-bar" aria-label={t.helpers}>
+            {game.helpers.external.total > 0 && (
+              <button
+                className="helper-button"
+                type="button"
+                disabled={usingHelper || answering || !canStart || !online || externalRemaining <= 0 || currentQuestion.externalHelpUsed}
+                onClick={() => void triggerHelper("external")}
+              >
+                <LifeBuoy size={15} />
+                <span>{t.helperExternalShort}</span>
+                <strong>{externalRemaining}/{game.helpers.external.total}</strong>
+              </button>
+            )}
+            {game.helpers.fiftyFifty.total > 0 && (
+              <button
+                className="helper-button"
+                type="button"
+                disabled={usingHelper || answering || !canStart || !online || fiftyFiftyRemaining <= 0 || fiftyFiftyUsedOnQuestion}
+                onClick={() => void triggerHelper("fifty_fifty")}
+              >
+                <Percent size={15} />
+                <span>{t.helperFiftyFiftyShort}</span>
+                <strong>{fiftyFiftyRemaining}/{game.helpers.fiftyFifty.total}</strong>
+              </button>
+            )}
+            {game.helpers.switch.total > 0 && (
+              <button
+                className="helper-button"
+                type="button"
+                disabled={usingHelper || answering || !canStart || !online || switchRemaining <= 0}
+                onClick={() => void triggerHelper("switch")}
+              >
+                <RefreshCw size={15} />
+                <span>{t.helperSwitchShort}</span>
+                <strong>{switchRemaining}/{game.helpers.switch.total}</strong>
+              </button>
+            )}
+          </div>
+        )}
+        <section className="play-question">
+          <span className="eyebrow">{t.question} · {currentQuestion.difficulty}/5</span>
+          <h2>{currentQuestion.text}</h2>
+          {currentQuestion.externalHelpUsed && <p className="helper-active-note"><LifeBuoy size={14} />{t.externalHelpActive}</p>}
+          <div className="answer-options">{currentOptions.map((option, index) => <button className={`answer-option${option.eliminated ? " eliminated" : ""}`} key={option.id} type="button" disabled={answering || usingHelper || !canStart || Boolean(option.eliminated)} onClick={async () => { setAnswering(true); try { const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); if (correct !== null) { setAnswerFeedback(correct ? "correct" : "incorrect"); setFeedbackSequence((sequence) => sequence + 1); } } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div>
+        </section>
         <div className="game-scoreboard">{game.players.map((player) => <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{game.questions.filter((question) => question.answer?.player.id === player.id).length} / {game.questions.length / game.players.length}</strong></div>)}</div>
         {!online && <div className="offline-banner">{t.offline}</div>}
       </>
@@ -575,6 +663,9 @@ function GameEditorDialog({
   const [language, setLanguage] = useState<Locale>(game?.language ?? snapshot.user.defaultLanguage);
   const [playerIds, setPlayerIds] = useState<string[]>(game?.players.map((player) => player.id) ?? [snapshot.user.id]);
   const [questionIds, setQuestionIds] = useState<string[]>(game?.questions.map((question) => question.questionId) ?? []);
+  const [helperExternalCount, setHelperExternalCount] = useState(game?.helpers.external.total ?? 0);
+  const [helperFiftyFiftyCount, setHelperFiftyFiftyCount] = useState(game?.helpers.fiftyFifty.total ?? 0);
+  const [helperSwitchCount, setHelperSwitchCount] = useState(game?.helpers.switch.total ?? 0);
   const [search, setSearch] = useState("");
   const [questionTopic, setQuestionTopic] = useState("all");
   const [questionDifficulty, setQuestionDifficulty] = useState("all");
@@ -595,7 +686,17 @@ function GameEditorDialog({
       setError(questionIds.length ? t.validationDivisible : t.questionCountRequired);
       return;
     }
-    const result = await onSubmit({ action: game ? "game.update" : "game.create", id: game?.id, name, language, playerIds, questionIds });
+    const result = await onSubmit({
+      action: game ? "game.update" : "game.create",
+      id: game?.id,
+      name,
+      language,
+      playerIds,
+      questionIds,
+      helperExternalCount,
+      helperFiftyFiftyCount,
+      helperSwitchCount,
+    });
     if (result) onClose();
   }
 
@@ -604,6 +705,44 @@ function GameEditorDialog({
       <div className="modal-content"><div className="form-grid">
         <label className="field span-two">{t.gameName}<input required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label className="field span-two">{t.language}<select value={language} onChange={(event) => { const nextLanguage = event.target.value as Locale; setLanguage(nextLanguage); setQuestionIds((current) => current.filter((id) => snapshot.questions.find((item) => item.id === id)?.variants.some((variant) => variant.language === nextLanguage))); }}><option value="en">{t.english}</option><option value="it">{t.italian}</option></select></label>
+        <div className="span-two">
+          <p className="section-label">{t.helpers}</p>
+          <div className="helper-config-grid">
+            <label className="field">
+              {t.helperExternal}
+              <input
+                type="number"
+                min={0}
+                max={99}
+                step={1}
+                value={helperExternalCount}
+                onChange={(event) => setHelperExternalCount(Math.max(0, Math.min(99, Number.parseInt(event.target.value || "0", 10) || 0)))}
+              />
+            </label>
+            <label className="field">
+              {t.helperFiftyFifty}
+              <input
+                type="number"
+                min={0}
+                max={99}
+                step={1}
+                value={helperFiftyFiftyCount}
+                onChange={(event) => setHelperFiftyFiftyCount(Math.max(0, Math.min(99, Number.parseInt(event.target.value || "0", 10) || 0)))}
+              />
+            </label>
+            <label className="field">
+              {t.helperSwitch}
+              <input
+                type="number"
+                min={0}
+                max={99}
+                step={1}
+                value={helperSwitchCount}
+                onChange={(event) => setHelperSwitchCount(Math.max(0, Math.min(99, Number.parseInt(event.target.value || "0", 10) || 0)))}
+              />
+            </label>
+          </div>
+        </div>
         <div className="span-two"><p className="section-label">{t.selectPlayers}</p><div className="selection-list">{snapshot.users.map((player) => <label className="selection-item" key={player.id}><input type="checkbox" checked={playerIds.includes(player.id)} onChange={(event) => setPlayerIds((current) => event.target.checked ? [...current, player.id] : current.filter((id) => id !== player.id))} /><span>{player.username}</span><small>{t[player.role]}</small></label>)}</div></div>
         <div className="span-two"><p className="section-label">{t.selectQuestions}</p><input className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.filterQuestions} /><div className="toolbar" style={{ marginTop: 8 }}><select className="filter-select" value={questionTopic} onChange={(event) => setQuestionTopic(event.target.value)}><option value="all">{t.allTopics}</option>{snapshot.topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.text}</option>)}</select><select className="filter-select" value={questionDifficulty} onChange={(event) => setQuestionDifficulty(event.target.value)}><option value="all">{t.allDifficulties}</option>{[1, 2, 3, 4, 5].map((level) => <option key={level} value={level}>{level}/5</option>)}</select></div><div className="selection-list">{eligibleQuestions.map((question) => <label className="selection-item" key={question.id}><input type="checkbox" checked={questionIds.includes(question.id)} onChange={(event) => setQuestionIds((current) => event.target.checked ? [...current, question.id] : current.filter((id) => id !== question.id))} /><span>{question.variants.find((variant) => variant.language === language)?.text}</span><small>{question.topic.text} · {question.difficulty}/5</small></label>)}</div><p className={`validation-note ${validCount ? "" : "invalid"}`}>{validCount ? `${questionIds.length} ${t.questionCount} · ${effectivePlayers.length} ${t.playersLabel.toLowerCase()}` : t.validationDivisible}</p></div>
       </div>{error && <p className="error-message">{error}</p>}</div>

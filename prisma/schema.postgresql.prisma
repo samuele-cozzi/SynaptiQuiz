@@ -83,17 +83,23 @@ model Answer {
 }
 
 model Game {
-  id        String        @id @default(cuid())
-  name      String
-  language  String
-  status    String        @default("draft")
-  turnVersion Int         @default(0)
-  creatorId String
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  creator   User          @relation("GameCreator", fields: [creatorId], references: [id], onDelete: Restrict)
-  players   GamePlayer[]
-  questions GameQuestion[]
+  id                    String        @id @default(cuid())
+  name                  String
+  language              String
+  status                String        @default("draft")
+  turnVersion           Int           @default(0)
+  helperExternalCount   Int           @default(0)
+  helperFiftyFiftyCount Int           @default(0)
+  helperSwitchCount     Int           @default(0)
+  helperExternalUsed    Int           @default(0)
+  helperFiftyFiftyUsed  Int           @default(0)
+  helperSwitchUsed      Int           @default(0)
+  creatorId             String
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  creator               User          @relation("GameCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  players               GamePlayer[]
+  questions             GameQuestion[]
 }
 
 model GamePlayer {
@@ -109,31 +115,33 @@ model GamePlayer {
 }
 
 model GameQuestion {
-  id          String         @id @default(cuid())
-  gameId      String
-  variantId   String
-  position    Int
-  questionText String
-  topicText   String
-  difficulty  Int
-  game        Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  variant     QuestionVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
-  answer      GameAnswer?
-  options     GameQuestionOption[]
+  id               String         @id @default(cuid())
+  gameId           String
+  variantId        String
+  position         Int
+  questionText     String
+  topicText        String
+  difficulty       Int
+  externalHelpUsed Boolean        @default(false)
+  game             Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  variant          QuestionVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  answer           GameAnswer?
+  options          GameQuestionOption[]
 
   @@unique([gameId, position])
   @@unique([gameId, variantId])
 }
 
 model GameQuestionOption {
-  id            String       @id @default(cuid())
+  id             String       @id @default(cuid())
   gameQuestionId String
-  position      Int
-  text          String
-  correct       Boolean
-  plausibility  Int
-  gameQuestion  GameQuestion @relation(fields: [gameQuestionId], references: [id], onDelete: Cascade)
-  selections    GameAnswer[]
+  position       Int
+  text           String
+  correct        Boolean
+  plausibility   Int
+  eliminated     Boolean      @default(false)
+  gameQuestion   GameQuestion @relation(fields: [gameQuestionId], references: [id], onDelete: Cascade)
+  selections     GameAnswer[]
 
   @@unique([gameQuestionId, position])
 }

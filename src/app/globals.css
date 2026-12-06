@@ -246,6 +246,14 @@ a { color: inherit; text-decoration: none; }
 .answer-option { min-height: 62px; display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); text-align: left; transition: border-color .15s, background .15s; }
 .answer-option:hover { border-color: var(--green); background: var(--green-soft); }
 .answer-option:disabled { opacity: 1; }
+.answer-option.eliminated, .answer-option.eliminated:hover { opacity: .38; text-decoration: line-through; border-color: var(--line); background: var(--surface-soft); cursor: not-allowed; }
+.helper-config-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.helper-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.helper-button { min-height: 36px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 12px; font-weight: 700; transition: border-color .15s, background .15s; }
+.helper-button:hover:not(:disabled) { border-color: var(--green); background: var(--green-soft); }
+.helper-button:disabled { opacity: .45; cursor: not-allowed; }
+.helper-button strong { padding: 2px 6px; border-radius: 4px; color: var(--green-deep); background: var(--green-soft); font-size: 11px; }
+.helper-active-note { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; padding: 6px 10px; border: 1px solid var(--green); border-radius: 6px; color: var(--green-deep); background: var(--green-soft); font-size: 12px; font-weight: 700; }
 .answer-letter { width: 26px; height: 26px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 5px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 800; }
 .christmas-effects { position: fixed; z-index: 12; inset: 0; overflow: hidden; pointer-events: none; }
 .christmas-snowflake { position: absolute; top: -22px; color: #fff; text-shadow: 0 1px 5px rgb(48 87 69 / 25%); animation: christmas-snowfall linear infinite; }
@@ -344,6 +352,7 @@ a { color: inherit; text-decoration: none; }
   .modal { width: 100%; max-height: 94dvh; border-radius: 12px 12px 0 0; }
   .modal-header, .modal-content, .modal-footer { padding-left: 16px; padding-right: 16px; }
   .form-grid { grid-template-columns: 1fr; }
+  .helper-config-grid { grid-template-columns: 1fr; }
   .span-two { grid-column: auto; }
   .answer-options { grid-template-columns: 1fr; }
   .settings-group { grid-template-columns: 1fr; gap: 12px; }

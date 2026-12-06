@@ -163,6 +163,8 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
       if (process.env.NODE_ENV === "production") {
         void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
       } else {
+        const reloadAfterCleanup = Boolean(navigator.serviceWorker.controller) &&
+          sessionStorage.getItem("synaptiquiz-dev-worker-cleanup") !== "done";
         void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
           const appRegistrations = registrations.filter((registration) =>
             [registration.active, registration.waiting, registration.installing]
@@ -170,6 +172,10 @@ export function SynaptiQuizApp({ locale }: { locale: Locale }) {
           );
           await Promise.all(appRegistrations.map((registration) => registration.unregister()));
           await window.caches.delete("synaptiquiz-shell-v1");
+          if (reloadAfterCleanup) {
+            sessionStorage.setItem("synaptiquiz-dev-worker-cleanup", "done");
+            window.location.reload();
+          }
         }).catch(() => undefined);
       }
     }
