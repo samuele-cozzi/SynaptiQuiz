@@ -20,6 +20,7 @@ import {
   Sparkles,
   Sun,
   Tags,
+  TreePine,
   Trash2,
   Trophy,
   Users,
@@ -231,7 +232,7 @@ export function AppWorkspace(props: WorkspaceProps) {
     if (window.confirm(t.confirmDelete)) await submitMutation({ action, id });
   }
 
-  async function changeTheme(theme: "light" | "dark") {
+  async function changeTheme(theme: "light" | "dark" | "christmas") {
     onThemeChange(theme);
     await submitMutation({ action: "settings.update", locale, theme, defaultLanguage: user.defaultLanguage });
   }
@@ -358,6 +359,7 @@ export function AppWorkspace(props: WorkspaceProps) {
 
   return (
     <div className="app-shell">
+      {user.theme === "christmas" && <ChristmasEffects />}
       <aside className="sidebar">
         <div className="brand-lockup"><span className="brand-mark"><BrainCircuit size={20} /></span><span>SynaptiQuiz</span></div>
         <div className="sidebar-label">{t.workspace}</div>
@@ -415,7 +417,7 @@ function OptionsPage({
 }: {
   locale: Locale;
   user: AppSnapshot["user"];
-  onTheme: (theme: "light" | "dark") => void;
+  onTheme: (theme: "light" | "dark" | "christmas") => void;
   onLanguage: (locale: Locale) => void;
   onDefaultLanguage: (locale: Locale) => void;
   onSaveLlm: (model: string, token?: string, clearToken?: boolean) => Promise<unknown>;
@@ -442,6 +444,7 @@ function OptionsPage({
 
   return <><SectionHeading eyebrow={t.workspace} title={t.optionsTitle} description={t.optionsDescription} /><section className="panel"><div className="panel-heading"><h2>{t.optionsTitle}</h2><span className="muted-copy">{t.savedAutomatically}</span></div><div className="panel-body">
     <SettingsGroup title={t.appearance} description={t.appearanceDescription}><div className="segmented-control"><button type="button" className={user.theme === "light" ? "active" : ""} onClick={() => onTheme("light")}><Sun size={14} />{t.light}</button><button type="button" className={user.theme === "dark" ? "active" : ""} onClick={() => onTheme("dark")}><Moon size={14} />{t.dark}</button></div></SettingsGroup>
+    <SettingsGroup title={t.specialThemes} description={t.specialThemesDescription}><button className={`christmas-theme-button ${user.theme === "christmas" ? "active" : ""}`} type="button" aria-pressed={user.theme === "christmas"} onClick={() => onTheme("christmas")}><TreePine size={16} />{t.christmasTheme}</button></SettingsGroup>
     <SettingsGroup title={t.interfaceLanguage} description={t.interfaceLanguageDescription}><div className="segmented-control"><button type="button" className={locale === "en" ? "active" : ""} onClick={() => onLanguage("en")}>EN · {t.english}</button><button type="button" className={locale === "it" ? "active" : ""} onClick={() => onLanguage("it")}>IT · {t.italian}</button></div></SettingsGroup>
     <SettingsGroup title={t.defaultGameLanguage} description={t.defaultGameLanguageDescription}><div className="segmented-control"><button type="button" className={user.defaultLanguage === "en" ? "active" : ""} onClick={() => onDefaultLanguage("en")}>{t.english}</button><button type="button" className={user.defaultLanguage === "it" ? "active" : ""} onClick={() => onDefaultLanguage("it")}>{t.italian}</button></div></SettingsGroup>
     <SettingsGroup title={t.llmSettings} description={t.llmSettingsDescription}><form className="llm-settings-form" onSubmit={(event) => void saveLlm(event)}>
@@ -454,6 +457,13 @@ function OptionsPage({
 
 function SettingsGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return <div className="settings-group"><div className="settings-copy"><strong>{title}</strong><span>{description}</span></div>{children}</div>;
+}
+
+function ChristmasEffects() {
+  return <div className="christmas-effects" aria-hidden="true">
+    {Array.from({ length: 28 }, (_, index) => <span className="christmas-snowflake" key={index} style={{ left: `${(index * 37) % 100}%`, animationDelay: `${(index % 12) * -0.8}s`, animationDuration: `${9 + (index % 8)}s`, opacity: 0.35 + (index % 5) * 0.1 }} />)}
+    <span className="christmas-sleigh">🦌 🦌 🛷 🎅</span>
+  </div>;
 }
 
 function GamePlayView({

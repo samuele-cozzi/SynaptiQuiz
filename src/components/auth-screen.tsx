@@ -12,7 +12,7 @@ export type AuthUser = {
   role: string;
   isGuest: boolean;
   locale: Locale;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "christmas";
   defaultLanguage: Locale;
   llmModel: string;
   hasLlmToken: boolean;

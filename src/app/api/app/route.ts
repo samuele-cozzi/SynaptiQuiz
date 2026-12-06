@@ -412,7 +412,7 @@ export async function POST(request: Request) {
       const settings = parseOrThrow(
         z.object({
           locale: z.enum(["en", "it"]),
-          theme: z.enum(["light", "dark"]),
+          theme: z.enum(["light", "dark", "christmas"]),
           defaultLanguage: z.enum(["en", "it"]),
           llmModel: z.string().trim().max(160).optional(),
           llmToken: z.string().min(1).max(8192).optional(),

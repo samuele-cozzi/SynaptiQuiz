@@ -7,7 +7,7 @@ export type AppUser = {
   role: "admin" | "editor" | "player";
   isGuest: boolean;
   locale: Locale;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "christmas";
   defaultLanguage: Locale;
   llmModel?: string;
   hasLlmToken?: boolean;
