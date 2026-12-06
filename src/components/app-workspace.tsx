@@ -518,7 +518,7 @@ function GamePlayView({
     const timer = window.setTimeout(() => {
       setAnsweredResult(null);
       setSelectedQuestionId(null);
-    }, 3000);
+    }, 2000);
     return () => window.clearTimeout(timer);
   }, [answeredResult]);
   const availableQuestions = game.questions.filter((question) => !question.answer);
@@ -558,12 +558,16 @@ function GamePlayView({
     points: game.questions.reduce((total, question) => total + (question.answer?.player.id === player.id ? question.answer.points ?? 0 : 0), 0),
   })).sort((left, right) => right.points - left.points);
   const tied = scores.length > 1 && scores[0].points === scores[1].points;
+  const isAnsweringQuestion = game.status === "in_progress" && Boolean(currentQuestion && displayPlayer) && (Boolean(answeredResult) || !finishedLocally);
 
   async function triggerHelper(helper: "external" | "fifty_fifty" | "switch") {
     if (!currentQuestion || !currentPlayer) return;
     setUsingHelper(true);
     try {
-      await onUseHelper(currentQuestion.id, currentPlayer.id, helper);
+      const result = await onUseHelper(currentQuestion.id, currentPlayer.id, helper);
+      if (result && helper === "switch") {
+        setSelectedQuestionId(null);
+      }
     } finally {
       setUsingHelper(false);
     }
@@ -572,7 +576,9 @@ function GamePlayView({
   return <div className="question-play">
     {answerFeedback && <AnswerFeedback key={feedbackSequence} kind={answerFeedback} label={answerFeedback === "correct" ? t.answerCorrectFeedback : t.answerWrongFeedback} onComplete={() => setAnswerFeedback(null)} />}
     <button className="quiet-button" type="button" onClick={onBack}><ArrowLeft size={15} />{t.backToGames}</button>
-    <SectionHeading eyebrow={game.name} title={game.status === "completed" ? t.gameComplete : game.name} description={`${game.players.length} ${t.playersLabel.toLowerCase()} · ${game.questions.length} ${t.questionsLabel.toLowerCase()} · ${game.language.toUpperCase()}`} />
+    {!isAnsweringQuestion && (
+      <SectionHeading eyebrow={game.name} title={game.status === "completed" ? t.gameComplete : game.name} description={`${game.players.length} ${t.playersLabel.toLowerCase()} · ${game.questions.length} ${t.questionsLabel.toLowerCase()} · ${game.language.toUpperCase()}`} />
+    )}
     {game.status === "draft" ? (
       <section className="panel"><div className="panel-body"><div className="turn-banner"><Gamepad2 size={17} /><strong>{game.players.map((player) => player.username).join(" · ")}</strong><span>{game.questions.length} questions</span></div><p className="muted-copy">{t.gameFormNote}</p><button className="primary-button" type="button" disabled={!canStart || !online} onClick={() => void onStart()}><Play size={15} />{t.startGame}</button></div></section>
     ) : !answeredResult && (game.status === "completed" || finishedLocally) ? (
@@ -583,15 +589,6 @@ function GamePlayView({
       </>
     ) : currentQuestion && displayPlayer ? (
       <>
-        <div className="play-progress"><span style={{ width: `${(answeredCount / game.questions.length) * 100}%` }} /></div>
-        <div className="play-topline">
-          <span>{t.questionOf.replace("{current}", String(answeredResult ? answeredCount : answeredCount + 1)).replace("{total}", String(game.questions.length))}</span>
-          {!answeredResult && (
-            <button className="quiet-button" type="button" disabled={answering || usingHelper} onClick={() => setSelectedQuestionId(null)}>
-              <ArrowLeft size={14} />{t.backToQuestions}
-            </button>
-          )}
-        </div>
         <div className="turn-banner"><Avatar username={displayPlayer.username} url={displayPlayer.avatar} /><strong>{displayPlayer.username}</strong><span>{displayPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
         {hasAnyHelpers && (
           <div className="helper-bar" aria-label={t.helpers}>
@@ -623,7 +620,7 @@ function GamePlayView({
               <button
                 className="helper-button"
                 type="button"
-                disabled={usingHelper || answering || Boolean(answeredResult) || !canStart || !online || switchRemaining <= 0}
+                disabled={usingHelper || answering || Boolean(answeredResult) || !canStart || !online || switchRemaining <= 0 || availableQuestions.length <= 1}
                 onClick={() => void triggerHelper("switch")}
               >
                 <RefreshCw size={15} />
@@ -697,9 +694,35 @@ function GamePlayView({
 }
 
 function AnswerFeedback({ kind, label, onComplete }: { kind: "correct" | "incorrect"; label: string; onComplete: () => void }) {
-  const colors = ["#e94f37", "#f2bd3d", "#2f8f6b", "#3978c5", "#d85e9b"];
+  const colors = ["#e94f37", "#f2bd3d", "#2f8f6b", "#3978c5", "#d85e9b", "#8b5cf6"];
   return <div className={`answer-feedback ${kind}`} role="status" aria-live="polite" onAnimationEnd={(event) => { if (event.target === event.currentTarget) onComplete(); }}>
-    {kind === "correct" && Array.from({ length: 36 }, (_, index) => <span className="confetti-piece" key={index} style={{ left: `${(index * 37) % 100}%`, animationDelay: `${(index % 8) * 0.045}s`, backgroundColor: colors[index % colors.length] }} />)}
+    {kind === "correct" && (
+      <div className="party-popper" aria-hidden="true">
+        <span className="popper-cone left">🎉</span>
+        <span className="popper-cone right">🎉</span>
+        {Array.from({ length: 32 }, (_, index) => {
+          const fromLeft = index % 2 === 0;
+          const slot = Math.floor(index / 2);
+          const spreadX = 160 + (slot % 5) * 85;
+          const dx = `${fromLeft ? spreadX : -spreadX}px`;
+          const dy = `${-260 - (slot % 4) * 95}px`;
+          const rot = `${(fromLeft ? 1 : -1) * (240 + (slot % 4) * 110)}deg`;
+          return (
+            <span
+              className={`popper-streamer ${fromLeft ? "left" : "right"}${slot % 3 === 0 ? " ribbon" : ""}`}
+              key={index}
+              style={{
+                backgroundColor: colors[index % colors.length],
+                animationDelay: `${(slot % 4) * 0.04}s`,
+                ["--dx" as string]: dx,
+                ["--dy" as string]: dy,
+                ["--rot" as string]: rot,
+              }}
+            />
+          );
+        })}
+      </div>
+    )}
     <span className={`answer-feedback-label ${kind}`}>{label}</span>
   </div>;
 }

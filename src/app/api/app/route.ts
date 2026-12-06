@@ -772,48 +772,10 @@ export async function POST(request: Request) {
         if (game.helperSwitchUsed >= game.helperSwitchCount) {
           throw new ApiError("No switch uses remaining.", 409);
         }
-        const usedQuestionIds = game.questions.map((item) => item.variant.questionId);
-        const candidates = (
-          await tx.questionSet.findMany({
-            where: { isActive: true, id: { notIn: usedQuestionIds } },
-            include: {
-              topic: true,
-              variants: {
-                where: { language: game.language },
-                include: { answers: { orderBy: { position: "asc" } } },
-              },
-            },
-          })
-        ).filter((candidate) => candidate.variants[0]?.answers.length === 4);
-
-        if (!candidates.length) {
-          throw new ApiError("No replacement questions are available in this language.", 409);
+        const unansweredCount = game.questions.filter((item) => !item.answer).length;
+        if (unansweredCount <= 1) {
+          throw new ApiError("There are no other questions to switch to.", 409);
         }
-        const sameDifficulty = candidates.filter((candidate) => candidate.difficulty === question.difficulty);
-        const pool = sameDifficulty.length ? sameDifficulty : candidates;
-        const replacement = pool[Math.floor(Math.random() * pool.length)];
-        const replacementVariant = replacement.variants[0];
-
-        await tx.gameQuestion.update({
-          where: { id: question.id },
-          data: {
-            variantId: replacementVariant.id,
-            questionText: replacementVariant.text,
-            topicText: replacement.topic.text,
-            difficulty: replacement.difficulty,
-            externalHelpUsed: false,
-            options: {
-              deleteMany: {},
-              create: replacementVariant.answers.map((answer) => ({
-                position: answer.position,
-                text: answer.text,
-                correct: answer.correct,
-                plausibility: answer.plausibility,
-                eliminated: false,
-              })),
-            },
-          },
-        });
         await tx.game.update({
           where: { id: game.id },
           data: { helperSwitchUsed: { increment: 1 } },

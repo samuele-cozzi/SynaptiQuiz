@@ -35,20 +35,20 @@
 }
 
 .christmas {
-  color-scheme: light;
-  --canvas: #f5f4ed;
-  --surface: #fffefa;
-  --surface-soft: #e9eee4;
-  --ink: #26352d;
-  --muted: #748077;
-  --line: #dce4d9;
-  --green: #2b6746;
-  --green-deep: #194a35;
-  --green-soft: #e2eee3;
-  --coral: #b94a3b;
-  --coral-soft: #f7e7df;
-  --gold: #bd8c36;
-  --shadow: 0 18px 50px rgb(25 74 53 / 10%);
+  color-scheme: dark;
+  --canvas: #171f1b;
+  --surface: #202b25;
+  --surface-soft: #29362f;
+  --ink: #eff5ef;
+  --muted: #a0b0a7;
+  --line: #38483e;
+  --green: #9ac6a8;
+  --green-deep: #244c3a;
+  --green-soft: #27392f;
+  --coral: #f18a70;
+  --coral-soft: #4a302b;
+  --gold: #edc46f;
+  --shadow: 0 20px 60px rgb(0 0 0 / 22%);
 }
 
 @theme inline {
@@ -246,7 +246,7 @@ a { color: inherit; text-decoration: none; }
 .play-question { padding: clamp(20px, 5vw, 42px); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
 .play-question.has-hero { padding: 0; }
 .play-question-hero { display: block; }
-.play-question.has-hero .play-question-hero { height: 300px; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(18px, 4vw, 28px) clamp(20px, 5vw, 42px); background-position: center; background-size: cover; color: #fff; }
+.play-question.has-hero .play-question-hero { height: 200px; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(18px, 4vw, 28px) clamp(20px, 5vw, 42px); background-position: center; background-size: cover; color: #fff; }
 .play-question.has-hero .play-question-hero .eyebrow { color: #f6d37b; }
 .play-question.has-hero .play-question-hero .star-empty { color: rgb(255 255 255 / 35%); }
 .play-question.has-hero .play-question-body { padding: clamp(20px, 4vw, 32px) clamp(20px, 5vw, 42px) clamp(20px, 5vw, 42px); }
@@ -280,9 +280,17 @@ a { color: inherit; text-decoration: none; }
 .answer-feedback.incorrect { background: rgb(190 57 49 / 12%); animation-duration: .85s; }
 .answer-feedback-label { z-index: 1; padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--green-deep); background: var(--surface); box-shadow: var(--shadow); font-size: 13px; font-weight: 800; animation: answer-label-in .22s ease-out both; }
 .answer-feedback-label.incorrect { color: #a6332b; animation: answer-wrong-shake .55s ease-in-out both; }
-.confetti-piece { position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 2px; animation: confetti-fall 1.35s cubic-bezier(.15,.55,.35,1) forwards; }
-.confetti-piece:nth-child(3n) { width: 5px; height: 9px; }
-@keyframes confetti-fall { to { transform: translateY(110vh) rotate(650deg); opacity: 0; } }
+.party-popper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.popper-cone { position: absolute; bottom: 8%; font-size: clamp(34px, 5vw, 52px); line-height: 1; filter: drop-shadow(0 6px 14px rgb(0 0 0 / 22%)); }
+.popper-cone.left { left: 6%; animation: popper-kick-left .55s cubic-bezier(.18,.9,.32,1) forwards; }
+.popper-cone.right { right: 6%; transform: scaleX(-1); animation: popper-kick-right .55s cubic-bezier(.18,.9,.32,1) forwards; }
+.popper-streamer { position: absolute; bottom: 11%; width: 9px; height: 14px; border-radius: 3px; animation: popper-burst 1.28s cubic-bezier(.16,.84,.36,1) forwards; }
+.popper-streamer.ribbon { width: 6px; height: 22px; border-radius: 999px; }
+.popper-streamer.left { left: 8%; }
+.popper-streamer.right { right: 8%; }
+@keyframes popper-kick-left { 0% { opacity: 0; transform: scale(.6) rotate(-18deg); } 35% { opacity: 1; transform: scale(1.18) rotate(8deg); } 100% { opacity: 0; transform: scale(1) rotate(0deg); } }
+@keyframes popper-kick-right { 0% { opacity: 0; transform: scaleX(-1) scale(.6) rotate(-18deg); } 35% { opacity: 1; transform: scaleX(-1) scale(1.18) rotate(8deg); } 100% { opacity: 0; transform: scaleX(-1) scale(1) rotate(0deg); } }
+@keyframes popper-burst { 0% { opacity: 1; transform: translate(0, 0) scale(.7) rotate(0deg); } 55% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.05) rotate(var(--rot)); } }
 @keyframes answer-feedback-fade { 0%, 74% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes answer-label-in { from { opacity: 0; transform: translateY(-10px) scale(.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes answer-wrong-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
