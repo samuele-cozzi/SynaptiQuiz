@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { BrainCircuit, Sparkles } from "lucide-react";
 import { messages, type Locale } from "@/lib/messages";
 
@@ -110,7 +109,7 @@ export function AuthScreen({
                 required
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                placeholder="samuele"
+                placeholder="username"
               />
             </label>
             {mode !== "guest" && (
@@ -150,10 +149,10 @@ export function AuthScreen({
           {googleAuthEnabled && (
             <>
               <div className="auth-divider">{t.orContinue}</div>
-              <Link className="secondary-button full-width" href="/api/auth/google">
+              <button className="secondary-button full-width" type="button" onClick={() => window.location.assign(new URL("/api/auth/google", window.location.origin).href)}>
                 <span aria-hidden="true" style={{ fontWeight: 800, color: "#4285f4" }}>G</span>
                 {t.google}
-              </Link>
+              </button>
             </>
           )}
           <div className="auth-footer">{t.authNote}</div>
