@@ -17,7 +17,7 @@ The role menu and API enforce three roles:
 - `editor`: create/edit games, questions, and topics; cannot manage users.
 - `player`: play games they created or are listed in, and duplicate existing games.
 
-An admin can promote accounts to editor or admin. At least one active admin is required. Google sign-in is enabled only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are configured; set `GOOGLE_REDIRECT_URI` if the callback URL cannot be inferred. The self-hosted SQLite Compose option intentionally disables Google sign-in.
+An admin can promote accounts to editor or admin. At least one active admin is required. Google sign-in is enabled only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are configured; set `GOOGLE_REDIRECT_URI` to the public callback URL when the app is behind a reverse proxy.
 
 ## Game Rules
 
@@ -37,7 +37,7 @@ Set `POSTGRES_PASSWORD`, `SESSION_SECRET`, and a non-default `ADMIN_PASSWORD` in
 docker compose up --build -d
 ```
 
-The app and PostgreSQL use named persistent volumes. The Compose file includes local-only defaults; replace them before public deployment.
+The app and PostgreSQL use named persistent volumes. The Compose file includes local-only defaults; replace them before public deployment. For Google sign-in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in `.deploy/.env`.
 
 ### Docker: SQLite
 
@@ -46,7 +46,9 @@ SESSION_SECRET="a-long-random-secret" ADMIN_PASSWORD="replace-this-password" \
 	docker compose -f docker-compose.sqlite.yml up --build -d
 ```
 
-SQLite is stored on the `synaptiquiz_sqlite` named volume. Back up that volume to preserve accounts and games. Google OAuth is disabled in this mode.
+SQLite is stored on the `synaptiquiz_sqlite` named volume. Back up that volume to preserve accounts and games. For Google sign-in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in `.deploy/.env`.
+
+For `https://synaptiquiz.raspberrypi.home.arpa`, set `GOOGLE_REDIRECT_URI=https://synaptiquiz.raspberrypi.home.arpa/api/auth/google/callback` and add that exact URL to the OAuth client's authorized redirect URIs in Google Cloud Console. Recreate the webapp container after changing `.env`.
 
 ### Vercel + Neon
 

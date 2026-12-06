@@ -11,8 +11,20 @@ type GoogleIdentity = {
   aud: string;
 };
 
+function publicAppOrigin(request: NextRequest) {
+  const redirectUri = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (redirectUri) {
+    try {
+      return new URL(redirectUri).origin;
+    } catch {
+      return request.nextUrl.origin;
+    }
+  }
+  return request.nextUrl.origin;
+}
+
 function finishWithError(request: NextRequest) {
-  return NextResponse.redirect(new URL("/en?auth=google-error", request.url));
+  return NextResponse.redirect(new URL("/en?auth=google-error", publicAppOrigin(request)));
 }
 
 export async function GET(request: NextRequest) {
@@ -27,7 +39,7 @@ export async function GET(request: NextRequest) {
   }
 
   const redirectUri =
-    process.env.GOOGLE_REDIRECT_URI ?? `${request.nextUrl.origin}/api/auth/google/callback`;
+    process.env.GOOGLE_REDIRECT_URI?.trim() || `${request.nextUrl.origin}/api/auth/google/callback`;
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -82,7 +94,7 @@ export async function GET(request: NextRequest) {
   }
   if (!user.isActive) return finishWithError(request);
 
-  const response = NextResponse.redirect(new URL("/en", request.url));
+  const response = NextResponse.redirect(new URL("/en", publicAppOrigin(request)));
   response.cookies.set("synaptiquiz_oauth_state", "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

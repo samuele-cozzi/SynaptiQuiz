@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   const state = randomBytes(32).toString("base64url");
   const redirectUri =
-    process.env.GOOGLE_REDIRECT_URI ?? `${new URL(request.url).origin}/api/auth/google/callback`;
+    process.env.GOOGLE_REDIRECT_URI?.trim() || `${new URL(request.url).origin}/api/auth/google/callback`;
   const authorizationUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   authorizationUrl.search = new URLSearchParams({
     client_id: clientId,
