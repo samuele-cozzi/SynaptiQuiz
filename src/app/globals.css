@@ -246,12 +246,10 @@ a { color: inherit; text-decoration: none; }
 .play-question { padding: clamp(20px, 5vw, 42px); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
 .play-question.has-hero { padding: 0; }
 .play-question-hero { display: block; }
-.play-question.has-hero .play-question-hero { padding: clamp(22px, 5vw, 42px); background-position: center; background-size: cover; color: #fff; }
+.play-question.has-hero .play-question-hero { height: 300px; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(18px, 4vw, 28px) clamp(20px, 5vw, 42px); background-position: center; background-size: cover; color: #fff; }
 .play-question.has-hero .play-question-hero .eyebrow { color: #f6d37b; }
 .play-question.has-hero .play-question-hero .star-empty { color: rgb(255 255 255 / 35%); }
-.play-question.has-hero .play-question-hero h2 { margin-bottom: 0; color: #fff; text-shadow: 0 1px 10px rgb(0 0 0 / 35%); }
-.play-question.has-hero .helper-active-note { margin: 16px clamp(20px, 5vw, 42px) 0; }
-.play-question.has-hero .answer-options { padding: clamp(18px, 4vw, 28px) clamp(20px, 5vw, 42px) clamp(20px, 5vw, 42px); }
+.play-question.has-hero .play-question-body { padding: clamp(20px, 4vw, 32px) clamp(20px, 5vw, 42px) clamp(20px, 5vw, 42px); }
 .play-question-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; }
 .play-question-meta .eyebrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .play-question h2 { margin: 11px 0 25px; font-family: Georgia, serif; font-size: clamp(25px, 4vw, 36px); font-weight: 500; line-height: 1.18; }

@@ -613,7 +613,7 @@ function GamePlayView({
             className="play-question-hero"
             style={
               currentQuestion.topicImage
-                ? { backgroundImage: `linear-gradient(180deg, rgb(14 20 17 / 52%), rgb(14 20 17 / 82%)), url(${currentQuestion.topicImage})` }
+                ? { backgroundImage: `linear-gradient(180deg, rgb(14 20 17 / 38%), rgb(14 20 17 / 68%)), url(${currentQuestion.topicImage})` }
                 : undefined
             }
           >
@@ -621,10 +621,12 @@ function GamePlayView({
               <span className="eyebrow">{t.question} · {currentQuestion.topic}</span>
               <DifficultyStars difficulty={currentQuestion.difficulty} />
             </div>
-            <h2>{currentQuestion.text}</h2>
           </div>
-          {currentQuestion.externalHelpUsed && <p className="helper-active-note"><LifeBuoy size={14} />{t.externalHelpActive}</p>}
-          <div className="answer-options">{currentOptions.map((option, index) => <button className={`answer-option${option.eliminated ? " eliminated" : ""}`} key={option.id} type="button" disabled={answering || usingHelper || !canStart || Boolean(option.eliminated)} onClick={async () => { setAnswering(true); try { const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); if (correct !== null) { setAnswerFeedback(correct ? "correct" : "incorrect"); setFeedbackSequence((sequence) => sequence + 1); } } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div>
+          <div className="play-question-body">
+            <h2>{currentQuestion.text}</h2>
+            {currentQuestion.externalHelpUsed && <p className="helper-active-note"><LifeBuoy size={14} />{t.externalHelpActive}</p>}
+            <div className="answer-options">{currentOptions.map((option, index) => <button className={`answer-option${option.eliminated ? " eliminated" : ""}`} key={option.id} type="button" disabled={answering || usingHelper || !canStart || Boolean(option.eliminated)} onClick={async () => { setAnswering(true); try { const correct = await onAnswer(game, currentQuestion.id, currentPlayer.id, option.id); if (correct !== null) { setAnswerFeedback(correct ? "correct" : "incorrect"); setFeedbackSequence((sequence) => sequence + 1); } } finally { setAnswering(false); } }}><span className="answer-letter">{String.fromCharCode(65 + index)}</span>{option.text}</button>)}</div>
+          </div>
         </section>
         <div className="game-scoreboard">{game.players.map((player) => <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{game.questions.filter((question) => question.answer?.player.id === player.id).length} / {game.questions.length / game.players.length}</strong></div>)}</div>
         {!online && <div className="offline-banner">{t.offline}</div>}
