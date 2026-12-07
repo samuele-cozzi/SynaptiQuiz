@@ -129,7 +129,7 @@ function serializeGame(game: GameWithDetails, canReview: boolean) {
             selectedOptionId: question.answer.selectedOptionId,
             selectedText: question.answer.selectedOption.text,
             correct: reveal ? question.answer.correct : undefined,
-            points: reveal ? question.answer.points : undefined,
+            points: canReview ? question.answer.points : undefined,
           }
         : null,
     })),

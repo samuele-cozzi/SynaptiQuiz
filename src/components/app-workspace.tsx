@@ -686,7 +686,14 @@ function GamePlayView({
         <div className="play-topline"><span>{t.questionOf.replace("{current}", String(answeredCount + 1)).replace("{total}", String(game.questions.length))}</span><span>{t.chooseQuestion}</span></div>
         <div className="turn-banner"><Avatar username={currentPlayer.username} url={currentPlayer.avatar} /><strong>{currentPlayer.username}</strong><span>{currentPlayer.id === userId ? t.yourTurn : t.upNext}</span></div>
         <div className="question-pick-grid">{availableQuestions.map((question, index) => <button className="question-pick" type="button" key={question.id} onClick={() => setSelectedQuestionId(question.id)}><span>Q{String(index + 1).padStart(2, "0")}</span><strong>{question.topic}</strong><small><DifficultyStars difficulty={question.difficulty} size={10} /></small></button>)}</div>
-        <div className="game-scoreboard">{game.players.map((player) => <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{game.questions.filter((question) => question.answer?.player.id === player.id).length} / {game.questions.length / game.players.length}</strong></div>)}</div>
+        <div className="game-scoreboard">{game.players.map((player) => {
+          const answeredByPlayer = game.questions.filter((question) => question.answer?.player.id === player.id).length;
+          const playerPoints = game.questions.reduce(
+            (total, question) => total + (question.answer?.player.id === player.id ? question.answer.points ?? 0 : 0),
+            0,
+          );
+          return <div className="score-chip" key={player.id}><Avatar username={player.username} url={player.avatar} />{player.username}<strong>{answeredByPlayer} / {game.questions.length / game.players.length}</strong><span>·</span><strong>{playerPoints} {t.pointsShort}</strong></div>;
+        })}</div>
         {!online && <div className="offline-banner">{t.offline}</div>}
       </>
     ) : <EmptyState title={t.noGames} description={t.noGamesDescription} />}
